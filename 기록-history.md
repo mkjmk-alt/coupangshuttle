@@ -438,3 +438,9 @@
 - 요청: 선택한 접힌 지도·중앙 핀 아이콘을 실제 `지도` 메뉴에 적용하고 기존 `조회` 명칭을 알맞은 이름으로 변경해 달라는 요청.
 - 답변: 메뉴 명칭을 `지도`로 통일하고, 모바일 하단과 데스크톱 사이드바에서 기존 돋보기 대신 접힌 지도·중앙 핀 아이콘을 사용하도록 적용함. GitHub 푸시와 배포는 별도 요청 전까지 진행하지 않음.
 - 수정 내용: `components/SiteNavigation.tsx`에서 홈 메뉴 아이콘 키를 `search`에서 `map`으로 변경하고 접힌 지도 외곽선·접힘선·중앙 핀 SVG 경로를 추가함. `scripts/mobile-navigation.test.mjs`에 지도 아이콘과 명칭 검증을 추가함. 내비게이션 테스트, 전체 콘텐츠·데이터 테스트, TypeScript 검사, 프로덕션 빌드와 `git diff --check`가 통과함. 새 무작위 영문·숫자 혼합 10자리 ID를 생성하고 기존 기록과 중복되지 않음을 확인함.
+
+## 2026-09-16 | ID: MgYd3aAaOc
+
+- 요청: 선택한 지도 아이콘 변경 사항을 GitHub에 푸시하고 웹페이지를 배포해 달라는 요청.
+- 답변: 변경 사항을 GitHub `main`에 푸시하고 Cloudflare Pages Production에 배포함. 배포 미리보기 주소는 `https://cb72eb1d.coupangshuttle.pages.dev`이며 canonical `https://coupangshuttle.pages.dev`에도 반영됨.
+- 수정 내용: 지도 메뉴 명칭·접힌 지도와 중앙 핀 아이콘 변경이 포함된 커밋을 GitHub에 반영함. `@cloudflare/next-on-pages` 프로덕션 빌드와 Cloudflare Pages 배포가 성공했으며, 미리보기 및 canonical의 `/`, `/stops`, `/contact`, `/centers/ANS4`, `/updates`, `/sitemap.xml`, `/robots.txt`가 모두 HTTP 200임을 확인함. 홈 HTML에서 새 지도 아이콘 경로와 `/guide`, `/contact` 링크를 확인했고 사이트맵의 센터 URL 103개도 유지됨. 새 무작위 영문·숫자 혼합 10자리 ID를 생성하고 기존 기록과 중복되지 않음을 확인함.
