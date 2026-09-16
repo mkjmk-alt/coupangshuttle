@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const navigation = [
-  { href: '/', label: '지도', shortLabel: '지도', icon: 'search' },
+  { href: '/', label: '지도', shortLabel: '지도', icon: 'map' },
   { href: '/stops', label: '정류장 안내', shortLabel: '정류장', icon: 'pin' },
   { href: '/centers', label: '센터 안내', shortLabel: '센터', icon: 'center' },
   { href: '/updates', label: '데이터 변경 이력', shortLabel: '변경', icon: 'updates' },
@@ -23,6 +23,7 @@ const mobileNavigation = navigation.filter((item) => ['/', '/stops', '/contact']
 function NavigationIcon({ name }: { name: NavigationIconName }) {
   const paths: Record<NavigationIconName, string> = {
     search: 'M11 4a7 7 0 1 0 4.9 12l4.1 4.1M18 18l2 2',
+    map: 'M2.5 5.2 8.5 2.8l7.1 2.2 5.9-2.2v16l-5.9 2.4-7.1-2.2-6 2.2Z M8.5 2.8V19M15.6 5v16.2 M10.6 10.8c0-.9.6-1.6 1.5-1.6s1.5.7 1.5 1.6c0 1-1.5 2.3-1.5 2.3s-1.5-1.3-1.5-2.3Z M12.1 10.8h.01',
     pin: 'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
     privacy: 'M12 3 19 6v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3Z',
     terms: 'M7 4h10M7 8h10M7 12h6M5 20h14',
