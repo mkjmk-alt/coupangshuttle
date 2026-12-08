@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 // 쿠팡 파트너스 링크 목록 (여기에 링크를 자유롭게 추가하시면 랜덤으로 롤링됩니다!)
 const COUPANG_LINKS = [
@@ -9,13 +9,13 @@ const COUPANG_LINKS = [
 ];
 
 export default function CoupangBanner() {
-  const [activeLink, setActiveLink] = useState('https://link.coupang.com/a/emtytil65c');
+  const linkRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    if (COUPANG_LINKS.length > 0) {
-      const randomIndex = Math.floor(Math.random() * COUPANG_LINKS.length);
-      setActiveLink(COUPANG_LINKS[randomIndex]);
-    }
+    const link = linkRef.current;
+    if (!link) return;
+    const randomIndex = Math.floor(Math.random() * COUPANG_LINKS.length);
+    link.href = COUPANG_LINKS[randomIndex];
   }, []);
 
   return (
@@ -41,8 +41,9 @@ export default function CoupangBanner() {
           </div>
         </div>
         
-        <a 
-          href={activeLink}
+        <a
+          ref={linkRef}
+          href={COUPANG_LINKS[0]}
           target="_blank"
           rel="noopener noreferrer"
           className="px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-black rounded-xl transition-all shadow-md shadow-orange-100/50 hover:shadow-lg hover:-translate-y-0.5 flex items-center gap-1.5 shrink-0 group/btn"

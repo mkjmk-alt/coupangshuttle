@@ -13,6 +13,7 @@
     "test:data-summary": "node --experimental-strip-types scripts/data-summary.test.mjs",
     "test:plain-content": "node scripts/plain-content.test.mjs",
     "test:route-label": "node scripts/route-label.test.mjs",
+    "test:stop-share-link": "node scripts/stop-share-link.test.mjs",
     "test:stop-guide": "node --experimental-strip-types scripts/stop-guide-data.test.mjs",
     "start": "next start",
     "lint": "eslint",
@@ -22,7 +23,7 @@
   "dependencies": {
     "@types/leaflet": "^1.9.21",
     "leaflet": "^1.9.4",
-    "next": "16.1.6",
+    "next": "16.5.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-kakao-maps-sdk": "^1.2.1",
@@ -35,7 +36,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19.2.3",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
+    "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { CenterDataFreshness } from '@/components/DataFreshness';
 import { collectQualityWarnings, summarizeCenter } from '@/utils/dataSummary';
 import { getCenterCodes, readCenter, readDataMetadata } from '@/utils/centerDirectory';
 
@@ -31,8 +32,8 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
   const center = readCenter(code);
   if (!center) notFound();
 
-  const dataMetadata = readDataMetadata();
-  const summary = summarizeCenter(center, dataMetadata.lastUpdated ?? '');
+  const { lastUpdated = '' } = readDataMetadata();
+  const summary = summarizeCenter(center, lastUpdated);
   const warnings = collectQualityWarnings(center);
   const routeSummaries = Object.entries(center.shifts ?? {}).map(([shift, routes]) => ({
     shift,
@@ -53,14 +54,7 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
         <div><strong>{summary.stopCount}</strong><span>정류장</span></div>
       </section>
 
-      <section className={`content-callout ${summary.freshness.status === 'stale' ? 'content-callout-warning' : ''}`}>
-        <h2>데이터 확인 기준</h2>
-        <p>
-          이 센터 정보는 <strong>{summary.freshness.reviewedAt || '확인되지 않은 날짜'}</strong> 기준으로
-          정리되었습니다. {summary.freshness.label}
-        </p>
-        <p>실제 운행 여부와 변경 사항은 소속 센터의 최신 공식 공지를 최종 기준으로 확인해 주세요.</p>
-      </section>
+      <CenterDataFreshness reviewedAt={lastUpdated} />
 
       {warnings.length > 0 && (
         <section className="content-callout content-callout-warning" aria-label="검수 안내">

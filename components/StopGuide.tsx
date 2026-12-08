@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { loadInitialShuttleData, loadShuttleCenter } from '@/utils/shuttleDataLoader';
+import { useEffect, useMemo, useState } from 'react';
+import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
 import {
+  ALL_ROUTES,
+  ALL_SHIFTS,
   filterGuideStops,
   getGuideStops,
+  readStopGuideFilters,
+  resolveStopGuideFilters,
   type GuideShuttleData,
   type GuideStop,
 } from '@/utils/stopGuideData';
@@ -12,13 +16,8 @@ import {
 const ROUTE_NOTICE =
   '노선과 운행 시각은 참고용이며 변경될 수 있습니다. 탑승 전 소속 센터의 최신 공식 공지를 확인해 주세요.';
 
-const SHIFT_PRIORITY: Record<string, number> = {
-  주간조: 1,
-  오후조: 2,
-};
-
-const ALL_SHIFTS = '__all_shifts__';
-const ALL_ROUTES = '__all_routes__';
+const CENTER_LOAD_ERROR =
+  '선택한 센터의 정류장 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
 function getExternalMapLink(stop: GuideStop, key: 'Kakao Map' | 'Naver Map') {
   const link = stop[key];
@@ -26,19 +25,24 @@ function getExternalMapLink(stop: GuideStop, key: 'Kakao Map' | 'Naver Map') {
 }
 
 export default function StopGuide() {
-  const [data, setData] = useState<GuideShuttleData | null>(null);
+  const [initialData, setInitialData] = useState<InitialShuttleData<GuideShuttleData> | null>(null);
   const [loading, setLoading] = useState(true);
-  const [dataVersion, setDataVersion] = useState('');
-  const [usesCenterFiles, setUsesCenterFiles] = useState(false);
-  const [centerLoading, setCenterLoading] = useState(false);
-  const [centerLoadError, setCenterLoadError] = useState('');
-  const loadedCenters = useRef(new Set<string>());
+  const [loadedCenters, setLoadedCenters] = useState<GuideShuttleData>({});
+  const [failedCenter, setFailedCenter] = useState('');
   const [selectedFC, setSelectedFC] = useState('');
-  const [selectedShift, setSelectedShift] = useState('');
-  const [selectedRoute, setSelectedRoute] = useState('');
+  const [selectedShift, setSelectedShift] = useState<string | null>('');
+  const [selectedRoute, setSelectedRoute] = useState<string | null>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<'route' | 'name'>('route');
   const [copiedStopId, setCopiedStopId] = useState('');
+
+  const data = initialData?.data;
+  const usesCenterFiles = initialData?.usesCenterFiles ?? false;
+  const dataVersion = initialData?.version ?? '';
+  const selectedCenter = usesCenterFiles ? loadedCenters[selectedFC] : data?.[selectedFC];
+  const centerLoadError = selectedFC && selectedFC === failedCenter ? CENTER_LOAD_ERROR : '';
+  const centerLoading = Boolean(selectedFC && usesCenterFiles && !selectedCenter && !centerLoadError);
+  const showResults = !centerLoading && !centerLoadError;
 
   useEffect(() => {
     let cancelled = false;
@@ -46,15 +50,14 @@ export default function StopGuide() {
     loadInitialShuttleData<GuideShuttleData>()
       .then((result) => {
         if (cancelled) return;
-        setData(result.data);
-        setDataVersion(result.version);
-        setUsesCenterFiles(result.usesCenterFiles);
-        if (!result.usesCenterFiles) {
-          loadedCenters.current = new Set(Object.keys(result.data));
-        }
-        const requestedCenter = new URLSearchParams(window.location.search).get('center') || '';
-        if (requestedCenter && result.data[requestedCenter]) {
+        setInitialData(result);
+        const params = new URLSearchParams(window.location.search);
+        const requestedCenter = params.get('center') || '';
+        if (requestedCenter && Object.hasOwn(result.data, requestedCenter)) {
+          const filters = readStopGuideFilters(params);
           setSelectedFC(requestedCenter);
+          setSelectedShift(filters.shift);
+          setSelectedRoute(filters.route);
         }
         setLoading(false);
       })
@@ -70,25 +73,26 @@ export default function StopGuide() {
   }, []);
 
   useEffect(() => {
-    if (!selectedFC || !usesCenterFiles || loadedCenters.current.has(selectedFC)) return;
+    if (!centerLoading) return;
 
     const controller = new AbortController();
 
     loadShuttleCenter<GuideShuttleData[string]>(selectedFC, dataVersion, controller.signal)
       .then((center) => {
-        loadedCenters.current.add(selectedFC);
-        setData((current) => (current ? { ...current, [selectedFC]: center } : current));
-        setCenterLoading(false);
+        if (controller.signal.aborted) return;
+        if (!center?.shifts || typeof center.shifts !== 'object' || Array.isArray(center.shifts)) {
+          throw new Error('Shuttle center is missing its shift data');
+        }
+        setLoadedCenters((current) => ({ ...current, [selectedFC]: center }));
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
         console.error(`Error loading stop guide center ${selectedFC}:`, error);
-        setCenterLoadError('선택한 센터의 정류장 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
-        setCenterLoading(false);
+        setFailedCenter(selectedFC);
       });
 
     return () => controller.abort();
-  }, [selectedFC, usesCenterFiles, dataVersion]);
+  }, [selectedFC, centerLoading, dataVersion]);
 
   const fcList = useMemo(() => {
     if (!data) return [];
@@ -97,48 +101,14 @@ export default function StopGuide() {
       .sort((a, b) => a.name.localeCompare(b.name, 'ko-KR', { numeric: true }));
   }, [data]);
 
-  const shiftList = useMemo(() => {
-    if (!data || !selectedFC) return [];
-    return Object.keys(data[selectedFC]?.shifts || {}).sort((a, b) => {
-      const priorityA = SHIFT_PRIORITY[a] || 3;
-      const priorityB = SHIFT_PRIORITY[b] || 3;
-      return priorityA === priorityB
-        ? a.localeCompare(b, 'ko-KR', { numeric: true })
-        : priorityA - priorityB;
-    });
-  }, [data, selectedFC]);
-
-  const activeShift = selectedShift === ALL_SHIFTS
-    ? ''
-    : shiftList.includes(selectedShift)
-      ? selectedShift
-      : shiftList[0] || '';
-
-  const routeList = useMemo(() => {
-    if (!data || !selectedFC) return [];
-    const shifts = data[selectedFC]?.shifts;
-    if (!shifts) return [];
-
-    if (activeShift) {
-      return Object.keys(shifts[activeShift] || {}).sort((a, b) =>
-        a.localeCompare(b, 'ko-KR', { numeric: true }),
-      );
-    }
-
-    const allRoutes = new Set<string>();
-    Object.values(shifts).forEach((routes) => Object.keys(routes).forEach((route) => allRoutes.add(route)));
-    return Array.from(allRoutes).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
-  }, [activeShift, data, selectedFC]);
-
-  const activeRoute = selectedRoute === ALL_ROUTES
-    ? ''
-    : routeList.includes(selectedRoute)
-      ? selectedRoute
-      : routeList[0] || '';
+  const { activeShift, activeRoute, shiftList, routeList, shiftOption, routeOption } = useMemo(
+    () => resolveStopGuideFilters(selectedCenter, selectedShift, selectedRoute),
+    [selectedCenter, selectedShift, selectedRoute],
+  );
 
   const selectedStops = useMemo(
-    () => getGuideStops(data, selectedFC, activeShift, activeRoute),
-    [activeRoute, activeShift, data, selectedFC],
+    () => getGuideStops(selectedCenter ? { [selectedFC]: selectedCenter } : null, selectedFC, activeShift, activeRoute),
+    [activeRoute, activeShift, selectedCenter, selectedFC],
   );
 
   const visibleStops = useMemo(() => {
@@ -200,16 +170,11 @@ export default function StopGuide() {
               className="premium-input"
               value={selectedFC}
               onChange={(event) => {
-                const nextFC = event.target.value;
-                const shouldLoadCenter = Boolean(
-                  nextFC && usesCenterFiles && !loadedCenters.current.has(nextFC),
-                );
-                setSelectedFC(nextFC);
+                setSelectedFC(event.target.value);
                 setSelectedShift('');
                 setSelectedRoute('');
                 setSearchQuery('');
-                setCenterLoadError('');
-                setCenterLoading(shouldLoadCenter);
+                setFailedCenter('');
               }}
             >
               <option value="">조회할 물류센터를 선택하세요</option>
@@ -221,15 +186,15 @@ export default function StopGuide() {
             <span>2. 근무조</span>
             <select
               className="premium-input"
-              value={selectedShift || activeShift}
-              disabled={!selectedFC}
+              value={shiftOption}
+              disabled={!selectedCenter}
               onChange={(event) => {
                 setSelectedShift(event.target.value);
                 setSelectedRoute('');
               }}
             >
               {shiftList.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
-              {selectedFC && <option value={ALL_SHIFTS}>모든 근무조</option>}
+              {selectedCenter && <option value={ALL_SHIFTS}>모든 근무조</option>}
             </select>
           </label>
 
@@ -237,15 +202,15 @@ export default function StopGuide() {
             <span>3. 노선</span>
             <select
               className="premium-input"
-              value={selectedRoute || activeRoute}
-              disabled={!selectedFC}
+              value={routeOption}
+              disabled={!selectedCenter}
               onChange={(event) => {
                 setSelectedRoute(event.target.value);
                 setSearchQuery('');
               }}
             >
               {routeList.map((route) => <option key={route} value={route}>{route}</option>)}
-              {selectedFC && <option value={ALL_ROUTES}>모든 노선</option>}
+              {selectedCenter && <option value={ALL_ROUTES}>모든 노선</option>}
             </select>
           </label>
         </div>
@@ -264,18 +229,20 @@ export default function StopGuide() {
           <div>
             <p className="eyebrow">조회 결과</p>
             <h2>{selectedFC ? `${selectedCenterName} 정류장` : '정류장 목록'}</h2>
-            <p>
-              {selectedFC
-                ? `${activeShift || '모든 근무조'} · ${activeRoute || '모든 노선'} 조건으로 확인 중입니다.`
-                : '먼저 물류센터와 노선을 선택해 주세요.'}
-            </p>
+            {showResults && (
+              <p>
+                {selectedCenter
+                  ? `${activeShift || '모든 근무조'} · ${activeRoute || '모든 노선'} 조건으로 확인 중입니다.`
+                  : '먼저 물류센터와 노선을 선택해 주세요.'}
+              </p>
+            )}
           </div>
           {selectedFC && selectedStops.length > 0 && (
             <span className="stop-guide-count">{visibleStops.length}개 표시</span>
           )}
         </div>
 
-        {selectedFC && selectedStops.length > 0 ? (
+        {!showResults ? null : selectedStops.length > 0 ? (
           <>
             <div className="stop-guide-tools">
               <label className="stop-guide-search">

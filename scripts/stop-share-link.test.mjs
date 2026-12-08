@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as guide from '../utils/stopGuideData.ts';
+import { loadInitialShuttleData } from '../utils/shuttleDataLoader.ts';
+
+const stop = (name, time) => ({ Name: name, Time: time, Address: '경기도 테스트 주소' });
+const data = {
+  KKW1: {
+    center: { name: '곤지암1센터' },
+    shifts: {
+      오후조: {
+        수원: [stop('수원역', '17:20')],
+        '광주1': [stop('광주터미널', '17:05')],
+        하남: [stop('미사강변도시 17단지 앞 버스정류장', '17:30')],
+      },
+      주간조: {
+        하남: [stop('미사강변도시 17단지 앞 버스정류장', '07:10')],
+        '광주1': [stop('광주터미널', '07:00')],
+      },
+    },
+  },
+};
+
+function stopsFromLink(query, cards = data) {
+  const params = new URLSearchParams(query);
+  const code = params.get('center');
+  const request = guide.readStopGuideFilters(params);
+  const { activeShift, activeRoute } = guide.resolveStopGuideFilters(cards[code], request.shift, request.route);
+  return guide.getGuideStops(cards, code, activeShift, activeRoute);
+}
+
+test('a shared center, shift and route restore the actual stops', () => {
+  const stops = stopsFromLink('center=KKW1&shift=%EC%98%A4%ED%9B%84%EC%A1%B0&route=%ED%95%98%EB%82%A8');
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].Time, '17:30');
+  assert.ok(stops.every((stop) => stop.shift === '오후조' && stop.route === '하남'));
+});
+
+test('a legacy route-only link finds a route outside the default shift', () => {
+  const stops = stopsFromLink('center=KKW1&route=수원');
+  assert.equal(stops.length, 1);
+  assert.ok(stops.every((stop) => stop.shift === '오후조' && stop.route === '수원'));
+});
+
+test('a legacy route-only link includes matching stops from both shifts', () => {
+  const stops = stopsFromLink('center=KKW1&route=하남');
+  assert.equal(stops.length, 2);
+  assert.deepEqual([...new Set(stops.map((stop) => stop.shift))], ['오후조', '주간조']);
+  assert.ok(stops.every((stop) => stop.route === '하남'));
+});
+
+test('a legacy shift-only link keeps all routes in that shift', () => {
+  const stops = stopsFromLink('center=KKW1&shift=오후조');
+  assert.equal(new Set(stops.map((stop) => stop.route)).size, 3);
+  assert.ok(stops.every((stop) => stop.shift === '오후조'));
+});
+
+test('an explicit all-shift and all-route link includes the whole center', () => {
+  const stops = stopsFromLink('center=KKW1&shift=all&route=all');
+  assert.equal(stops.length, 5);
+  assert.deepEqual([...new Set(stops.map((stop) => stop.shift))], ['오후조', '주간조']);
+});
+
+test('a center directory link keeps first-shift, first-route defaults', () => {
+  const stops = stopsFromLink('center=KKW1');
+  assert.equal(stops.length, 1);
+  assert.ok(stops.every((stop) => stop.shift === '주간조' && stop.route === '광주1'));
+});
+
+test('an invalid route retains the valid requested shift and its default route', () => {
+  const stops = stopsFromLink('center=KKW1&shift=오후조&route=없는%20노선');
+  assert.equal(stops.length, 1);
+  assert.ok(stops.every((stop) => stop.shift === '오후조' && stop.route === '광주1'));
+});
+
+test('invalid shift and route fall back to the normal center defaults', () => {
+  const stops = stopsFromLink('center=KKW1&shift=없는%20근무조&route=없는%20노선');
+  assert.equal(stops.length, 1);
+  assert.ok(stops.every((stop) => stop.shift === '주간조' && stop.route === '광주1'));
+  assert.deepEqual(stopsFromLink('center=UNKNOWN&shift=오후조&route=하남'), []);
+});
+
+test('route matching preserves trailing whitespace present in published data', () => {
+  const stops = stopsFromLink('center=TST1&shift=주간조&route=옥길+', {
+    TST1: { shifts: { 주간조: { 가산: [stop('기본 정류장', '07:00')], '옥길 ': [stop('옥길 정류장', '07:10')] } } },
+  });
+  assert.equal(stops[0]?.Name, '옥길 정류장');
+});
+
+test('a failed center index still restores the link from the full data file', async (context) => {
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    if (url === '/data/shuttle_index.json') return new Response(null, { status: 404 });
+    assert.equal(url, '/data/shuttle_data.json');
+    return Response.json(data);
+  });
+  context.mock.method(console, 'warn', () => {});
+
+  const result = await loadInitialShuttleData();
+  const stops = stopsFromLink('center=KKW1&shift=오후조&route=하남', result.data);
+  assert.equal(result.usesCenterFiles, false);
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].Time, '17:30');
+});

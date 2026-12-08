@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
@@ -77,12 +77,16 @@ export default function ShuttleExplorer() {
   const [loading, setLoading] = useState(true);
   const [dataVersion, setDataVersion] = useState('');
   const [usesCenterFiles, setUsesCenterFiles] = useState(false);
-  const [centerLoading, setCenterLoading] = useState(false);
-  const [centerLoadError, setCenterLoadError] = useState('');
-  const loadedCenters = useRef(new Set<string>());
+  const [failedCenter, setFailedCenter] = useState('');
+  const [loadedCenters, setLoadedCenters] = useState(() => new Set<string>());
   const [selectedFC, setSelectedFC] = useState<string>('');
-  const [selectedShift, setSelectedShift] = useState<string>('');
-  const [selectedRoute, setSelectedRoute] = useState<string>('');
+  const [requestedShift, setSelectedShift] = useState<string | null>(null);
+  const [requestedRoute, setSelectedRoute] = useState('');
+  const pendingCenter = usesCenterFiles && !loadedCenters.has(selectedFC) ? selectedFC : '';
+  const centerLoadError = pendingCenter && pendingCenter === failedCenter
+    ? '센터 노선 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    : '';
+  const centerLoading = Boolean(pendingCenter && !centerLoadError);
 
   // 비교 기능 관련 상태
   const [compareList, setCompareList] = useState<CompareItem[]>([]);
@@ -100,9 +104,6 @@ export default function ShuttleExplorer() {
         setData(result.data);
         setDataVersion(result.version);
         setUsesCenterFiles(result.usesCenterFiles);
-        if (!result.usesCenterFiles) {
-          loadedCenters.current = new Set(Object.keys(result.data));
-        }
         setLoading(false);
       })
       .catch((err) => {
@@ -117,31 +118,24 @@ export default function ShuttleExplorer() {
   }, []);
 
   useEffect(() => {
-    if (!selectedFC || !usesCenterFiles || loadedCenters.current.has(selectedFC)) {
-      setCenterLoading(false);
-      setCenterLoadError('');
-      return;
-    }
+    if (!pendingCenter) return;
 
     const controller = new AbortController();
-    setCenterLoading(true);
-    setCenterLoadError('');
 
-    loadShuttleCenter<FCCard>(selectedFC, dataVersion, controller.signal)
+    loadShuttleCenter<FCCard>(pendingCenter, dataVersion, controller.signal)
       .then((center) => {
-        loadedCenters.current.add(selectedFC);
-        setData((current) => current ? { ...current, [selectedFC]: center } : current);
-        setCenterLoading(false);
+        if (controller.signal.aborted) return;
+        setData((current) => current ? { ...current, [pendingCenter]: center } : current);
+        setLoadedCenters((current) => new Set([...current, pendingCenter]));
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        console.error(`Error loading shuttle center ${selectedFC}:`, err);
-        setCenterLoadError('센터 노선 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
-        setCenterLoading(false);
+        console.error(`Error loading shuttle center ${pendingCenter}:`, err);
+        setFailedCenter(pendingCenter);
       });
 
     return () => controller.abort();
-  }, [selectedFC, usesCenterFiles, dataVersion]);
+  }, [pendingCenter, dataVersion]);
 
   // 잠금 해제 상태 복구 및 주기적 기한 체크
   useEffect(() => {
@@ -177,6 +171,15 @@ export default function ShuttleExplorer() {
     return () => clearInterval(interval);
   }, []);
 
+  const unlockFeature = useCallback(() => {
+    const expireTime = Date.now() + 60 * 60 * 1000;
+    localStorage.setItem('compare_unlocked_until', String(expireTime));
+    setUnlocked(true);
+    setShowAdModal(false);
+    setUnlockedTimeLeft('60분 남음');
+    alert('노선 비교 기능을 1시간 동안 이용할 수 있습니다.');
+  }, []);
+
   // 앱(React Native) 및 웹 통합 광고 완료 수신 리스너 등록
   useEffect(() => {
     const handleAdCompletion = () => {
@@ -185,13 +188,14 @@ export default function ShuttleExplorer() {
     };
 
     // 웹 메시지 이벤트 리스너 (React Native의 postMessage 수신용)
-    const handleWebViewMessage = (event: MessageEvent) => {
+    const handleWebViewMessage = (event: Event) => {
+      if (!(event instanceof MessageEvent) || typeof event.data !== 'string') return;
       try {
         const messageData = JSON.parse(event.data);
         if (messageData.type === 'AD_REWARD_SUCCESS') {
           handleAdCompletion();
         }
-      } catch (e) {
+      } catch {
         // 일반 메시지는 패스
       }
     };
@@ -199,27 +203,14 @@ export default function ShuttleExplorer() {
     // 전역 브릿지 함수 등록 (호환성 보장)
     window.handleAdSuccess = handleAdCompletion;
     window.addEventListener('message', handleWebViewMessage);
-    document.addEventListener('message', handleWebViewMessage as any); // 안드로이드 호환용
+    document.addEventListener('message', handleWebViewMessage); // 안드로이드 호환용
 
     return () => {
       window.removeEventListener('message', handleWebViewMessage);
-      document.removeEventListener('message', handleWebViewMessage as any);
+      document.removeEventListener('message', handleWebViewMessage);
       delete window.handleAdSuccess;
     };
-  }, []);
-
-  // 기능 잠금 해제 실행 (1시간 부여)
-  const unlockFeature = () => {
-    const expireTime = Date.now() + 1 * 60 * 60 * 1000;
-    localStorage.setItem('compare_unlocked_until', String(expireTime));
-    setUnlocked(true);
-    setShowAdModal(false);
-    
-    // 즉시 남은 시간 업데이트
-    setUnlockedTimeLeft('60분 남음');
-    
-    alert('노선 비교 기능을 1시간 동안 이용할 수 있습니다.');
-  };
+  }, [unlockFeature]);
 
   // 1단계 미션: 쿠팡 간식 쇼핑 클릭 미션 완료 처리
   const handleCoupangMissionClick = () => {
@@ -268,13 +259,9 @@ export default function ShuttleExplorer() {
     });
   }, [data, selectedFC]);
 
-  useEffect(() => {
-    if (shiftList.length > 0) {
-      setSelectedShift(shiftList[0]);
-    } else {
-      setSelectedShift('');
-    }
-  }, [shiftList]);
+  const selectedShift = requestedShift !== null && (requestedShift === '' || shiftList.includes(requestedShift))
+    ? requestedShift
+    : shiftList[0] || '';
 
   const routeList = useMemo(() => {
     if (!data || !selectedFC) return [];
@@ -290,16 +277,7 @@ export default function ShuttleExplorer() {
     return Array.from(allRoutes).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
   }, [data, selectedFC, selectedShift]);
 
-  // Handle auto-selecting the first route when center or shift changes
-  useEffect(() => {
-    if (routeList.length > 0 && !selectedRoute) {
-      setSelectedRoute(routeList[0]);
-    } else if (routeList.length > 0 && !routeList.includes(selectedRoute)) {
-      setSelectedRoute(routeList[0]);
-    } else if (routeList.length === 0) {
-      setSelectedRoute('');
-    }
-  }, [routeList, selectedRoute]);
+  const selectedRoute = routeList.includes(requestedRoute) ? requestedRoute : routeList[0] || '';
 
   // 비교함 추가 처리
   const handleAddToCompare = () => {
@@ -500,7 +478,8 @@ export default function ShuttleExplorer() {
                         value={selectedFC}
                         onChange={(e) => {
                             setSelectedFC(e.target.value);
-                            setSelectedShift('');
+                            setFailedCenter('');
+                            setSelectedShift(null);
                             setSelectedRoute('');
                         }}
                         >

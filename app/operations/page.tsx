@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getDataFreshness } from '@/utils/dataSummary';
+import { DataFreshnessLabel } from '@/components/DataFreshness';
 import { readDataMetadata } from '@/utils/centerDirectory';
 
 export const metadata: Metadata = {
@@ -29,7 +29,6 @@ const items = [
 
 export default function OperationsPolicy() {
   const metadata = readDataMetadata();
-  const freshness = getDataFreshness(metadata.lastUpdated ?? '');
 
   return (
     <main className="policy-page operations-page plain-content-page mx-auto max-w-5xl px-6 py-12 text-slate-800 md:py-20">
@@ -51,7 +50,7 @@ export default function OperationsPolicy() {
 
         <section className="rounded-2xl border border-amber-100 bg-amber-50/70 p-6">
           <h2 className="text-lg font-bold text-slate-900">현재 데이터 상태</h2>
-          <p className="mt-2 text-slate-700">{freshness.label}</p>
+          <p className="mt-2 text-slate-700"><DataFreshnessLabel reviewedAt={metadata.lastUpdated ?? ''} /></p>
           <p className="mt-2 text-slate-700">
             자동 검사는 주소·정류장명·좌표·시간 순서를 확인하지만 현장 운행을 대신 검증하지는 않습니다.
             센터별 요약은 <Link href="/centers" className="font-bold text-indigo-700 underline">센터 안내</Link>에서,

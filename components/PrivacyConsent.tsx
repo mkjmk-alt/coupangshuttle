@@ -2,32 +2,31 @@
 
 import Script from 'next/script';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 type ConsentChoice = 'accepted' | 'rejected';
 
 const STORAGE_KEY = 'csm_ad_consent_v1';
 const ADSENSE_CLIENT = 'ca-pub-7954802956462064';
 
-export default function PrivacyConsent() {
-  const [choice, setChoice] = useState<ConsentChoice | null>(null);
-  const [ready, setReady] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
+const noSubscription = () => () => {};
+const serverChoice = () => undefined;
 
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored === 'accepted' || stored === 'rejected') {
-        setChoice(stored);
-      } else {
-        setPanelOpen(true);
-      }
-    } catch {
-      setPanelOpen(true);
-    } finally {
-      setReady(true);
-    }
-  }, []);
+function readStoredChoice(): ConsentChoice | null {
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === 'accepted' || stored === 'rejected' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function PrivacyConsent() {
+  const storedChoice = useSyncExternalStore(noSubscription, readStoredChoice, serverChoice);
+  const [choiceThisPage, setChoiceThisPage] = useState<ConsentChoice | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const ready = storedChoice !== undefined;
+  const choice = choiceThisPage ?? storedChoice;
 
   useEffect(() => {
     const openConsentPanel = () => setPanelOpen(true);
@@ -44,7 +43,7 @@ export default function PrivacyConsent() {
       // 저장이 차단된 브라우저에서도 현재 페이지의 선택은 적용합니다.
     }
 
-    setChoice(nextChoice);
+    setChoiceThisPage(nextChoice);
     setPanelOpen(false);
 
     // 이미 로드된 광고 스크립트는 페이지에서 제거할 수 없으므로 철회 시 새로고침합니다.
@@ -65,7 +64,7 @@ export default function PrivacyConsent() {
         />
       )}
 
-      {ready && panelOpen && (
+      {ready && (panelOpen || choice === null) && (
         <div
           className="fixed inset-x-0 bottom-0 z-[300] p-3 sm:p-5"
           role="dialog"

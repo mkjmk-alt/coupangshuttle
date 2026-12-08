@@ -1,10 +1,8 @@
-
+import { DataUpdatePill } from '@/components/DataFreshness';
 import ShuttleExplorer from '@/components/ShuttleExplorer';
 import Image from 'next/image';
 import Link from 'next/link';
-import fs from 'fs';
-import path from 'path';
-import { getDataFreshness } from '@/utils/dataSummary';
+import { readDataMetadata } from '@/utils/centerDirectory';
 
 export const metadata = {
   title: '쿠팡 물류센터 셔틀 노선·정류장 지도 | 물류센터 셔틀맵',
@@ -13,23 +11,7 @@ export const metadata = {
 };
 
 export default function Home() {
-  let lastUpdated = '업데이트 기록 없음';
-
-  try {
-    const metaPath = path.join(process.cwd(), 'public', 'data', 'shuttle_meta.json');
-    if (fs.existsSync(metaPath)) {
-      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { lastUpdated?: string };
-      if (meta.lastUpdated) {
-        lastUpdated = meta.lastUpdated;
-      }
-    }
-
-  } catch (err) {
-    console.error('Error reading shuttle metadata:', err);
-  }
-
-  const formattedDate = lastUpdated.replace(/-/g, '.');
-  const freshness = getDataFreshness(lastUpdated);
+  const { lastUpdated = '' } = readDataMetadata();
 
   return (
     <main className="home-page max-w-7xl mx-auto px-4 md:px-6 lg:px-12 overflow-x-hidden">
@@ -55,12 +37,7 @@ export default function Home() {
             </h1>
             <p className="hero-copy">센터·근무조별 정류장과 운행 시각을 확인하세요.</p>
             <p className="hero-service-note">쿠팡 물류센터 근무자를 위한 비공식 노선 안내입니다.</p>
-            <div className="update-pill">
-              <span className="status-dot" aria-hidden="true" />
-              <span>
-                데이터 최종 업데이트 · {formattedDate} · {freshness.status === 'stale' ? '재확인 필요' : '참고용'}
-              </span>
-            </div>
+            <DataUpdatePill reviewedAt={lastUpdated} />
           </div>
           <div className="hero-art">
             <Image

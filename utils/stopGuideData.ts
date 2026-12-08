@@ -26,6 +26,70 @@ export interface GuideStop extends GuideStopRecord {
   fcName: string;
 }
 
+export const ALL_SHIFTS = '__all_shifts__';
+export const ALL_ROUTES = '__all_routes__';
+
+const SHIFT_PRIORITY: Record<string, number> = {
+  주간조: 1,
+  오후조: 2,
+};
+
+function compareNames(a: string, b: string) {
+  return a.localeCompare(b, 'ko-KR', { numeric: true });
+}
+
+export function readStopGuideFilters(params: URLSearchParams) {
+  const shift = params.get('shift') || '';
+  const route = params.get('route') || '';
+
+  // A missing filter in older app links means all when the other filter is valid.
+  // A center-only directory link keeps the usual first-shift and first-route defaults.
+  return {
+    shift: shift === 'all' ? ALL_SHIFTS : shift || (route ? null : ''),
+    route: route === 'all' ? ALL_ROUTES : route || (shift ? null : ''),
+  };
+}
+
+export function resolveStopGuideFilters(
+  center: GuideCenterCard | undefined,
+  selectedShift: string | null,
+  selectedRoute: string | null,
+) {
+  const shifts = center?.shifts ?? {};
+  const shiftList = Object.keys(shifts).sort((a, b) => {
+    const byPriority = (SHIFT_PRIORITY[a] ?? 3) - (SHIFT_PRIORITY[b] ?? 3);
+    return byPriority || compareNames(a, b);
+  });
+
+  const validShift = selectedShift !== null && shiftList.includes(selectedShift);
+  const allShifts = selectedShift === ALL_SHIFTS || (
+    selectedShift === null &&
+    (selectedRoute === ALL_ROUTES || (
+      selectedRoute !== null &&
+      Object.values(shifts).some((routes) => Object.hasOwn(routes, selectedRoute))
+    ))
+  );
+  const activeShift = allShifts ? '' : (validShift ? selectedShift : shiftList[0] || '');
+  const routeList = activeShift
+    ? Object.keys(shifts[activeShift]).sort(compareNames)
+    : [...new Set(Object.values(shifts).flatMap((routes) => Object.keys(routes)))].sort(compareNames);
+
+  const allRoutes = selectedRoute === ALL_ROUTES || (
+    selectedRoute === null && (validShift || selectedShift === ALL_SHIFTS)
+  );
+  const validRoute = selectedRoute !== null && routeList.includes(selectedRoute);
+  const activeRoute = allRoutes ? '' : (validRoute ? selectedRoute : routeList[0] || '');
+
+  return {
+    shiftList,
+    routeList,
+    activeShift,
+    activeRoute,
+    shiftOption: allShifts ? ALL_SHIFTS : activeShift,
+    routeOption: allRoutes ? ALL_ROUTES : activeRoute,
+  };
+}
+
 export function getGuideStops(
   data: GuideShuttleData | null | undefined,
   selectedFC: string,

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">물류센터 셔틀맵</string>
+    <string name="title_activity_main">물류센터 셔틀맵</string>
+    <string name="package_name">com.mkjmkalt.logisticsshuttlemap</string>
+    <string name="custom_url_scheme">com.mkjmkalt.logisticsshuttlemap</string>
+</resources>

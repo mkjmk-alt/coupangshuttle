@@ -123,20 +123,21 @@ export default function MapPreview({
     [map],
   );
   const fitRouteToMap = useCallback(() => {
-    if (!map || validStops.length === 0 || typeof window === 'undefined' || !window.kakao?.maps) {
+    const maps = typeof window === 'undefined' ? undefined : window.kakao?.maps;
+    if (!map || validStops.length === 0 || !maps) {
       return;
     }
 
     if (validStops.length === 1) {
       const onlyStop = validStops[0];
-      map.setCenter(new window.kakao.maps.LatLng(onlyStop.latitude, onlyStop.longitude));
+      map.setCenter(new maps.LatLng(onlyStop.latitude, onlyStop.longitude));
       map.setLevel(3);
       return;
     }
 
-    const bounds = new window.kakao.maps.LatLngBounds();
+    const bounds = new maps.LatLngBounds();
     validStops.forEach(({ latitude, longitude }) => {
-      bounds.extend(new window.kakao.maps.LatLng(latitude, longitude));
+      bounds.extend(new maps.LatLng(latitude, longitude));
     });
     map.setBounds(bounds, 90, 70, 145, 70);
   }, [map, validStops]);
@@ -153,11 +154,14 @@ export default function MapPreview({
     const longitude = Number.parseFloat(stop.Longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
 
-    // Selecting a station intentionally synchronizes the controlled map.
-    moveMapTo(latitude, longitude);
-    setSelectedCoordinate({ latitude, longitude });
-    setSelectedPlaceName(stop.Name);
-    setCopyState('idle');
+    // Keep the SDK camera and selected-stop controls in sync on the next paint.
+    const frame = window.requestAnimationFrame(() => {
+      moveMapTo(latitude, longitude);
+      setSelectedCoordinate({ latitude, longitude });
+      setSelectedPlaceName(stop.Name);
+      setCopyState('idle');
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [highlightIndex, moveMapTo, stops]);
 
   const selectCoordinate = (
