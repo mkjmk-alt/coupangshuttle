@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PolicyContents } from '@/components/PolicyContents';
 
 export const metadata: Metadata = {
   title: '개인정보처리방침 | 물류센터 셔틀맵',
@@ -9,6 +10,41 @@ export const metadata: Metadata = {
 
 const externalLinkClass =
   'font-semibold text-indigo-600 underline decoration-indigo-200 underline-offset-4 hover:text-indigo-800';
+
+const processedInformation = [
+  {
+    category: '웹 접속·보안',
+    information: 'IP 주소, 요청 일시와 URL, 요청 헤더, 브라우저·기기 정보, 오류 및 보안 이벤트',
+    purpose: '페이지 전송, 장애 대응, 비정상 접근 및 보안 위협 탐지',
+  },
+  {
+    category: '지도 표시',
+    information: '지도 API 요청 과정의 IP 주소, 브라우저·기기 및 요청 정보',
+    purpose: '카카오 지도, 정류장 핀 및 노선 시각화 제공',
+  },
+  {
+    category: '광고',
+    information: '광고 쿠키·식별자, IP 주소, 브라우저·기기 정보, 광고 조회·상호작용 기록',
+    purpose: '이용자가 광고 쿠키에 동의한 경우에만 Google AdSense 로드, 광고 제공 및 성과 측정',
+  },
+  {
+    category: '문의·제보',
+    information: '이용자가 카카오톡 또는 이메일로 직접 보낸 계정·이메일 정보, 메시지, 첨부파일',
+    purpose: '문의 답변, 오류 확인, 노선·정류장 데이터 검토 및 분쟁 대응',
+  },
+];
+
+const contents = [
+  ['privacy-information', '처리하는 정보와 이용 목적'],
+  ['privacy-storage', '브라우저 저장공간과 쿠키'],
+  ['privacy-providers', '외부 서비스와 국외 이전'],
+  ['privacy-retention', '보유기간과 파기'],
+  ['privacy-sharing', '제3자 제공과 변경 로그'],
+  ['privacy-rights', '이용자 권리'],
+  ['privacy-safety', '안전성 확보조치'],
+  ['privacy-contact', '개인정보 보호 문의'],
+  ['privacy-changes', '방침의 변경'],
+] as const;
 
 export default function PrivacyPolicy() {
   return (
@@ -21,8 +57,10 @@ export default function PrivacyPolicy() {
         </p>
       </div>
 
-      <div className="space-y-10 break-keep text-sm leading-relaxed md:text-base">
-        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-6">
+      <PolicyContents items={contents} />
+
+      <div className="policy-copy policy-sections">
+        <div className="policy-summary rounded-2xl border p-6">
           <p className="font-bold text-slate-900">먼저 확인해 주세요</p>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-slate-700">
             <li>서비스는 공개 웹사이트이며 회원가입과 일반 이용자 로그인 기능이 없습니다.</li>
@@ -35,66 +73,30 @@ export default function PrivacyPolicy() {
           </ul>
         </div>
 
-        <section>
+        <section id="privacy-information">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             1. 처리하는 정보와 이용 목적
           </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-              <thead className="bg-slate-50">
-                <tr>
-                  <th className="border border-slate-200 p-3">구분</th>
-                  <th className="border border-slate-200 p-3">처리될 수 있는 항목</th>
-                  <th className="border border-slate-200 p-3">목적</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td className="border border-slate-200 p-3 font-bold">웹 접속·보안</td>
-                  <td className="border border-slate-200 p-3">
-                    IP 주소, 요청 일시와 URL, 요청 헤더, 브라우저·기기 정보, 오류 및 보안 이벤트
-                  </td>
-                  <td className="border border-slate-200 p-3">
-                    페이지 전송, 장애 대응, 비정상 접근 및 보안 위협 탐지
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-slate-200 p-3 font-bold">지도 표시</td>
-                  <td className="border border-slate-200 p-3">
-                    지도 API 요청 과정의 IP 주소, 브라우저·기기 및 요청 정보
-                  </td>
-                  <td className="border border-slate-200 p-3">
-                    카카오 지도, 정류장 핀 및 노선 시각화 제공
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-slate-200 p-3 font-bold">광고</td>
-                  <td className="border border-slate-200 p-3">
-                    광고 쿠키·식별자, IP 주소, 브라우저·기기 정보, 광고 조회·상호작용 기록
-                  </td>
-                  <td className="border border-slate-200 p-3">
-                    이용자가 광고 쿠키에 동의한 경우에만 Google AdSense 로드, 광고 제공 및 성과 측정
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-slate-200 p-3 font-bold">문의·제보</td>
-                  <td className="border border-slate-200 p-3">
-                    이용자가 카카오톡 또는 이메일로 직접 보낸 계정·이메일 정보, 메시지, 첨부파일
-                  </td>
-                  <td className="border border-slate-200 p-3">
-                    문의 답변, 오류 확인, 노선·정류장 데이터 검토 및 분쟁 대응
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <dl className="policy-data-list">
+            {processedInformation.map(({ category, information, purpose }) => (
+              <div key={category}>
+                <dt>{category}</dt>
+                <dd>
+                  <dl>
+                    <div><dt>처리될 수 있는 항목</dt><dd>{information}</dd></div>
+                    <div><dt>목적</dt><dd>{purpose}</dd></div>
+                  </dl>
+                </dd>
+              </div>
+            ))}
+          </dl>
           <p className="mt-4 text-slate-600">
             운영자는 공개 웹페이지에 문의 입력 폼을 두지 않습니다. 문의할 때 주민등록번호, 계좌번호,
             건강정보 등 민감하거나 불필요한 개인정보를 보내지 마세요.
           </p>
         </section>
 
-        <section>
+        <section id="privacy-storage">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             2. 브라우저 저장공간, 관리자 검토값과 쿠키
           </h2>
@@ -127,7 +129,7 @@ export default function PrivacyPolicy() {
           </ul>
         </section>
 
-        <section>
+        <section id="privacy-providers">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             3. 외부 서비스, 처리위탁 및 국외 이전
           </h2>
@@ -197,7 +199,7 @@ export default function PrivacyPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="privacy-retention">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             4. 보유기간과 파기
           </h2>
@@ -225,7 +227,7 @@ export default function PrivacyPolicy() {
           </ul>
         </section>
 
-        <section>
+        <section id="privacy-sharing">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             5. 제3자 제공과 셔틀 데이터 변경 로그
           </h2>
@@ -241,7 +243,7 @@ export default function PrivacyPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="privacy-rights">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             6. 이용자의 권리와 행사 방법
           </h2>
@@ -261,7 +263,7 @@ export default function PrivacyPolicy() {
           </ul>
         </section>
 
-        <section>
+        <section id="privacy-safety">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             7. 안전성 확보조치
           </h2>
@@ -272,7 +274,7 @@ export default function PrivacyPolicy() {
           </ul>
         </section>
 
-        <section>
+        <section id="privacy-contact">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             8. 개인정보 보호 문의
           </h2>
@@ -318,7 +320,7 @@ export default function PrivacyPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="privacy-changes">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             9. 방침의 변경
           </h2>

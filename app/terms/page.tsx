@@ -1,11 +1,26 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PolicyContents } from '@/components/PolicyContents';
 
 export const metadata: Metadata = {
   title: '서비스 이용약관 | 물류센터 셔틀맵',
   description: '물류센터 셔틀맵의 이용 조건, 비공식성 고지 및 책임 범위를 안내합니다.',
   alternates: { canonical: '/terms' },
 };
+
+const contents = [
+  ['terms-purpose', '목적'],
+  ['terms-service', '서비스 성격과 계정'],
+  ['terms-notice', '비공식성 및 상표 고지'],
+  ['terms-data', '셔틀 정보와 업데이트'],
+  ['terms-user', '이용자의 확인 의무'],
+  ['terms-availability', '서비스 변경과 중단'],
+  ['terms-conduct', '금지행위'],
+  ['terms-ads', '광고와 외부 서비스'],
+  ['terms-liability', '책임의 범위'],
+  ['terms-privacy', '개인정보'],
+  ['terms-contact', '약관 변경과 문의'],
+] as const;
 
 export default function TermsOfService() {
   return (
@@ -16,8 +31,10 @@ export default function TermsOfService() {
         <p className="text-sm text-slate-600">물류센터 셔틀맵 · 시행일 2026년 7월 19일</p>
       </div>
 
-      <div className="space-y-10 break-keep text-sm leading-relaxed md:text-base">
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-950">
+      <PolicyContents items={contents} />
+
+      <div className="policy-copy policy-sections">
+        <div className="policy-summary rounded-2xl border p-6">
           <p className="font-bold">공식 운행 공지를 반드시 우선 확인하세요.</p>
           <p className="mt-2">
             본 서비스는 쿠팡 및 관계사가 운영·승인한 공식 서비스가 아닌 참고용 비공식 안내
@@ -25,7 +42,7 @@ export default function TermsOfService() {
           </p>
         </div>
 
-        <section>
+        <section id="terms-purpose">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">제1조 (목적)</h2>
           <p>
             본 약관은 운영자가 제공하는 셔틀 노선·정류장·시간 정보의 이용 조건, 운영 원칙 및
@@ -33,7 +50,7 @@ export default function TermsOfService() {
           </p>
         </section>
 
-        <section>
+        <section id="terms-service">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제2조 (서비스 성격과 계정)
           </h2>
@@ -50,7 +67,7 @@ export default function TermsOfService() {
           </ol>
         </section>
 
-        <section>
+        <section id="terms-notice">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제3조 (비공식성 및 상표 고지)
           </h2>
@@ -66,7 +83,7 @@ export default function TermsOfService() {
           </ol>
         </section>
 
-        <section>
+        <section id="terms-data">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제4조 (셔틀 정보와 업데이트)
           </h2>
@@ -94,7 +111,7 @@ export default function TermsOfService() {
           </ol>
         </section>
 
-        <section>
+        <section id="terms-user">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제5조 (이용자의 확인 의무)
           </h2>
@@ -111,7 +128,7 @@ export default function TermsOfService() {
           </ol>
         </section>
 
-        <section>
+        <section id="terms-availability">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제6조 (서비스 변경과 중단)
           </h2>
@@ -122,7 +139,7 @@ export default function TermsOfService() {
           </p>
         </section>
 
-        <section>
+        <section id="terms-conduct">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제7조 (금지행위)
           </h2>
@@ -136,7 +153,7 @@ export default function TermsOfService() {
           </ul>
         </section>
 
-        <section>
+        <section id="terms-ads">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제8조 (광고와 외부 서비스)
           </h2>
@@ -156,7 +173,7 @@ export default function TermsOfService() {
           </ol>
         </section>
 
-        <section>
+        <section id="terms-liability">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제9조 (책임의 범위)
           </h2>
@@ -173,7 +190,7 @@ export default function TermsOfService() {
           </ol>
         </section>
 
-        <section>
+        <section id="terms-privacy">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제10조 (개인정보)
           </h2>
@@ -187,7 +204,7 @@ export default function TermsOfService() {
           </p>
         </section>
 
-        <section>
+        <section id="terms-contact">
           <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
             제11조 (약관 변경과 문의)
           </h2>

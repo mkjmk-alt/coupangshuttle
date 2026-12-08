@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PolicyContents } from '@/components/PolicyContents';
 import { DataFreshnessLabel } from '@/components/DataFreshness';
 import { readDataMetadata } from '@/utils/centerDirectory';
 
@@ -27,6 +28,16 @@ const items = [
   },
 ];
 
+const contents = [
+  ['operations-data', '데이터 구성과 우선순위'],
+  ['operations-dates', '업데이트 날짜와 시간'],
+  ['operations-logs', '변경 로그 기록 방식'],
+  ['operations-feedback', '오류 제보와 반영 절차'],
+  ['operations-contact', '문의 채널'],
+  ['operations-sources', '데이터 출처와 검수 기준'],
+  ['operations-discrepancies', '정보가 다를 때의 처리'],
+] as const;
+
 export default function OperationsPolicy() {
   const metadata = readDataMetadata();
 
@@ -38,7 +49,9 @@ export default function OperationsPolicy() {
         <p className="text-sm text-slate-600">공개 데이터 기준일 {metadata.lastUpdated || '확인되지 않음'}</p>
       </div>
 
-      <div className="space-y-12 break-keep text-sm leading-relaxed md:text-base">
+      <PolicyContents items={contents} />
+
+      <div className="policy-copy policy-sections">
         <section className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-6">
           <h2 className="text-lg font-bold text-slate-900">운영 원칙</h2>
           <p className="mt-2 text-slate-700">
@@ -59,7 +72,7 @@ export default function OperationsPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="operations-data">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             1. 데이터 구성과 우선순위
           </h2>
@@ -76,7 +89,7 @@ export default function OperationsPolicy() {
           </ol>
         </section>
 
-        <section>
+        <section id="operations-dates">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             2. 업데이트 날짜와 시간의 의미
           </h2>
@@ -101,7 +114,7 @@ export default function OperationsPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="operations-logs">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             3. 변경 로그 기록 방식
           </h2>
@@ -124,7 +137,7 @@ export default function OperationsPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="operations-feedback">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             4. 오류 제보와 반영 절차
           </h2>
@@ -142,7 +155,7 @@ export default function OperationsPolicy() {
           </ol>
         </section>
 
-        <section>
+        <section id="operations-contact">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             5. 문의 채널
           </h2>
@@ -167,7 +180,7 @@ export default function OperationsPolicy() {
           </div>
         </section>
 
-        <section>
+        <section id="operations-sources">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             6. 데이터 출처와 검수 기준
           </h2>
@@ -184,7 +197,7 @@ export default function OperationsPolicy() {
           </p>
         </section>
 
-        <section>
+        <section id="operations-discrepancies">
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             7. 정보가 다를 때의 처리
           </h2>

@@ -16,7 +16,7 @@ export default function GuidePage() {
         <p>노선과 정류장을 확인할 때 필요한 내용을 순서대로 안내합니다.</p>
       </header>
 
-      <div className="content-stack break-keep text-sm leading-relaxed md:text-base">
+      <div className="content-stack policy-copy">
         <section className="content-callout">
           <h2>물류센터 셔틀맵은 어떤 서비스인가요?</h2>
           <p>

@@ -82,26 +82,30 @@ export default function RootLayout({
                 </p>
               </div>
 
-              <div className="footer-column">
-                <p className="eyebrow">POLICY</p>
-                <Link href="/guide">셔틀 이용 가이드</Link>
-                <Link href="/centers">센터별 정보</Link>
-                <Link href="/updates">데이터 변경 이력</Link>
-                <Link href="/faq">자주 묻는 질문</Link>
-                <Link href="/operations">운영 및 데이터 정책</Link>
-                <Link href="/privacy">개인정보처리방침</Link>
-                <Link href="/terms">서비스 이용약관</Link>
-                <CookieSettingsButton />
-              </div>
-
-              <div className="footer-column">
-                <p className="eyebrow">SUPPORT</p>
-                <Link href="/contact">노선 오류·데이터 제보</Link>
-                <a href="http://pf.kakao.com/_FGhlX/chat" target="_blank" rel="noopener noreferrer">
-                  카카오톡 채널 1:1 채팅
-                </a>
-                <a href="mailto:mkjmk3114@nate.com">mkjmk3114@nate.com</a>
-              </div>
+              <nav className="footer-nav" aria-label="사이트 하단 메뉴">
+                <div className="footer-column">
+                  <h2>이용 안내</h2>
+                  <Link href="/guide">셔틀 이용 가이드</Link>
+                  <Link href="/centers">센터별 정보</Link>
+                  <Link href="/faq">자주 묻는 질문</Link>
+                  <Link href="/updates">데이터 변경 이력</Link>
+                </div>
+                <div className="footer-column">
+                  <h2>정책 및 약관</h2>
+                  <Link href="/operations">운영 및 데이터 정책</Link>
+                  <Link href="/privacy">개인정보처리방침</Link>
+                  <Link href="/terms">서비스 이용약관</Link>
+                  <CookieSettingsButton />
+                </div>
+                <div className="footer-column">
+                  <h2>문의·제보</h2>
+                  <Link href="/contact">노선 오류·데이터 제보</Link>
+                  <a href="http://pf.kakao.com/_FGhlX/chat" target="_blank" rel="noopener noreferrer">
+                    카카오톡 채널 1:1 채팅
+                  </a>
+                  <a href="mailto:mkjmk3114@nate.com">mkjmk3114@nate.com</a>
+                </div>
+              </nav>
             </div>
 
             <div className="footer-meta">
