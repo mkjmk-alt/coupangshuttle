@@ -50,6 +50,14 @@ export default function CenterDirectory({ items }: { items: CenterDirectoryItem[
               <div className="center-directory-actions">
                 <Link href={`/centers/${encodeURIComponent(item.code)}`}>센터 정보 보기</Link>
                 <Link href={`/stops?center=${encodeURIComponent(item.code)}`}>정류장 조회</Link>
+                <a
+                  href={`https://coufc.coupang.com/${encodeURIComponent(item.code.toLowerCase())}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${item.name} 센터 홈페이지 방문 (새 탭)`}
+                >
+                  센터 홈페이지 방문 <span aria-hidden="true">↗</span>
+                </a>
               </div>
             </article>
           ))
