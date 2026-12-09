@@ -17,9 +17,9 @@ const items = [
     body: '전체 센터 데이터를 추출·병합한 시각, 변경된 센터·노선·정류장 수와 영향 범위를 하나의 요약 로그로 기록합니다. 자동 배포에서는 모든 정류장의 전·후 원문을 중복 보관하지 않습니다.',
   },
   {
-    title: '관리자 수동 저장',
+    title: '수동 변경',
     badge: '정류장별 전·후 기록',
-    body: '관리자가 편집 화면에서 직접 저장한 정류장 변경은 추가·수정·삭제 구분, 변경 필드, 변경 전 데이터와 변경 후 데이터를 작업 로그 안에 기록합니다.',
+    body: '운영자가 정류장 정보를 보정하면 추가·수정·삭제 구분, 변경 필드, 변경 전 데이터와 변경 후 데이터를 작업 로그에 기록합니다.',
   },
   {
     title: '로그 보관 범위',
@@ -68,7 +68,7 @@ export default function OperationsPolicy() {
         <section className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-6">
           <h2 className="text-lg font-bold text-slate-900">운영 원칙</h2>
           <p className="mt-2 text-slate-700">
-            셔틀 정보를 가능한 최신 상태로 유지하고, 자동 배포와 관리자의 수동 보정을 구분해
+            셔틀 정보를 가능한 최신 상태로 유지하고, 자동 배포와 운영자의 수동 보정을 구분해
             기록합니다. 다만 이 사이트는 비공식 참고 자료이므로 실제 탑승 전 소속 센터의 공식 공지를
             최종 확인해야 합니다.
           </p>
@@ -92,7 +92,7 @@ export default function OperationsPolicy() {
           <ol className="list-decimal space-y-3 pl-5">
             <li>운영자가 확보한 전체 센터 추출 데이터를 자동 배포의 기본 자료로 사용합니다.</li>
             <li>
-              현장과 다른 정류장명·주소·좌표·시간 등은 관리자 편집 화면에서 수동 보정할 수 있습니다.
+              운영자는 현장 정보와 대조해 정류장명·주소·좌표·운행 시각을 보정할 수 있습니다.
             </li>
             <li>
               이후 전체 데이터가 다시 배포될 때 공식 추출본 자체가 변경된 항목은 새 추출본을 우선하고,
@@ -116,7 +116,7 @@ export default function OperationsPolicy() {
             <div className="rounded-2xl border border-amber-100 p-6">
               <p className="font-bold text-amber-700">최신 수동 변경일</p>
               <p className="mt-2 text-slate-600">
-                관리자가 편집 화면에서 데이터를 저장하거나 병합해 변경이 기록된 한국시간(KST)입니다.
+                운영자가 보정한 내용이 데이터에 반영된 한국시간(KST)입니다.
               </p>
             </div>
           </div>
@@ -145,8 +145,7 @@ export default function OperationsPolicy() {
             ))}
           </div>
           <p className="mt-4 text-slate-600">
-            변경 로그는 관리자 편집 페이지에서 편집 키 인증 후 확인합니다. 로그에는 관리자 편집 키나
-            일반 이용자의 이름·연락처를 기록하지 않습니다.
+            변경 로그에는 이용자의 이름이나 연락처, 인증 정보를 기록하지 않습니다.
           </p>
         </section>
 

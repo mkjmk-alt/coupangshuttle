@@ -58,10 +58,6 @@ export default function TermsOfService() {
               일반 이용자용 회원가입, 로그인, 프로필, 비밀번호 및 유료 결제 기능을 제공하지
               않습니다.
             </li>
-            <li>
-              관리자용 편집 페이지와 편집 키는 운영 데이터 관리 수단이며 일반 이용자 계정이나
-              회원 서비스가 아닙니다.
-            </li>
           </ol>
         </section>
 
@@ -134,7 +130,7 @@ export default function TermsOfService() {
           <p className="mb-3">이용자는 다음 행위를 해서는 안 됩니다.</p>
           <ul className="list-disc space-y-2 pl-5">
             <li>서비스, 서버 또는 데이터 변경 API에 대한 무단 접근·침해·과부하 유발</li>
-            <li>편집 키의 탈취, 공유, 추측 시도 또는 관리자 사칭</li>
+            <li>인증 정보의 탈취, 무단 공유, 추측 시도 또는 운영자 사칭</li>
             <li>악성코드 전송, 자동화된 대량 요청, 서비스 운영 방해</li>
             <li>허위 제보, 타인의 개인정보·민감정보 무단 전송 또는 권리 침해</li>
             <li>법령 또는 공공질서에 위반되는 방식의 이용</li>
