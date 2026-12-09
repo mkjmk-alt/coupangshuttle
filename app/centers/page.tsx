@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import CenterDirectory from '@/components/CenterDirectory';
+import { DataUpdatePill } from '@/components/DataFreshness';
 import { getCenterDirectory, readDataMetadata } from '@/utils/centerDirectory';
 
 export const metadata: Metadata = {
@@ -27,12 +28,10 @@ export default function CentersPage() {
           공개된 센터별 셔틀 자료를 센터 단위로 정리한 목록입니다. 센터를 선택하면 근무조별 노선 수와
           정류장 수를 먼저 확인할 수 있고, 정류장 안내에서 주소와 시간을 글로 조회할 수 있습니다.
         </p>
-        <p>
-          데이터 기준일은 <strong>{metadata.lastUpdated || '확인되지 않음'}</strong>입니다. 실제 탑승 전에는
-          소속 센터의 최신 공식 공지를 우선해 주세요.
-        </p>
+        <p>실제 탑승 전에는 소속 센터의 최신 공식 공지를 우선해 주세요.</p>
       </section>
 
+      <div className="centers-data-status"><DataUpdatePill reviewedAt={metadata.lastUpdated ?? ''} /></div>
       <CenterDirectory items={centers} />
 
       <div className="content-links">

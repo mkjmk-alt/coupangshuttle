@@ -3,20 +3,16 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { CenterDirectoryItem } from '@/utils/centerDirectory';
+import { getCenterHomepage, matchesCenterSearch } from '@/utils/centerDisplay';
 
 export default function CenterDirectory({ items }: { items: CenterDirectoryItem[] }) {
   const [query, setQuery] = useState('');
-  const normalizedQuery = query.trim().toLocaleLowerCase('ko-KR');
-
   const visibleItems = useMemo(() => {
-    if (!normalizedQuery) return items;
+    if (!query.trim()) return items;
     return items.filter((item) =>
-      [item.code, item.name, item.region, item.address]
-        .join(' ')
-        .toLocaleLowerCase('ko-KR')
-        .includes(normalizedQuery),
+      matchesCenterSearch([item.code, item.name, item.region, item.address], query),
     );
-  }, [items, normalizedQuery]);
+  }, [items, query]);
 
   return (
     <section className="center-directory-panel" aria-labelledby="center-directory-list-title">
@@ -40,7 +36,9 @@ export default function CenterDirectory({ items }: { items: CenterDirectoryItem[
           visibleItems.map((item) => (
             <article key={item.code} className="center-directory-item">
               <div>
-                <p className="center-directory-code">{item.code} · {item.region}</p>
+                <p className="center-directory-code">
+                  {item.name.toLowerCase() === item.code.toLowerCase() ? item.region : `${item.code} · ${item.region}`}
+                </p>
                 <h2>{item.name}</h2>
                 <p className="center-directory-address">{item.address || '센터 주소가 등록되지 않았습니다.'}</p>
                 <p className="center-directory-stats">
@@ -51,7 +49,7 @@ export default function CenterDirectory({ items }: { items: CenterDirectoryItem[
                 <Link href={`/centers/${encodeURIComponent(item.code)}`}>센터 정보 보기</Link>
                 <Link href={`/stops?center=${encodeURIComponent(item.code)}`}>정류장 조회</Link>
                 <a
-                  href={`https://coufc.coupang.com/${encodeURIComponent(item.code.toLowerCase())}`}
+                  href={getCenterHomepage(item.code)}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${item.name} 센터 홈페이지 방문 (새 탭)`}

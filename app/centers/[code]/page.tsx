@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { CenterDataFreshness } from '@/components/DataFreshness';
 import { collectQualityWarnings, summarizeCenter } from '@/utils/dataSummary';
 import { getCenterCodes, readCenter, readDataMetadata } from '@/utils/centerDirectory';
+import { formatCenterAddress, formatCenterName, getCenterHomepage, getCenterRouteUrl } from '@/utils/centerDisplay';
 
 interface CenterDetailPageProps {
   params: Promise<{ code: string }>;
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: CenterDetailPageProps): Promi
   const center = readCenter(decodeURIComponent(code));
   if (!center) return { title: '센터를 찾을 수 없음 | 물류센터 셔틀맵' };
 
-  const name = typeof center.center?.name === 'string' ? center.center.name : code;
+  const name = typeof center.center?.name === 'string' ? formatCenterName(center.center.name, code) : code;
   return {
     title: `${name} 셔틀 노선·정류장 | 물류센터 셔틀맵`,
     description: `${name}의 근무조별 셔틀 노선 수와 정류장 정보를 확인하고 정류장 안내로 이동하세요.`,
@@ -34,6 +35,8 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
 
   const { lastUpdated = '' } = readDataMetadata();
   const summary = summarizeCenter(center, lastUpdated);
+  const name = formatCenterName(summary.name, code);
+  const address = formatCenterAddress(summary.address);
   const warnings = collectQualityWarnings(center);
   const routeSummaries = Object.entries(center.shifts ?? {}).map(([shift, routes]) => ({
     shift,
@@ -43,9 +46,16 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
   return (
     <main className="policy-page content-page plain-content-page center-detail-page mx-auto max-w-5xl px-6 py-12 text-slate-800 md:py-20">
       <header>
-        <p className="mb-3 text-xs font-bold text-indigo-600">센터 정보 · {summary.code}</p>
-        <h1>{summary.name}</h1>
-        <p>{summary.address || '센터 주소가 등록되지 않았습니다.'}</p>
+        <p className="mb-3 text-xs font-bold text-indigo-600">
+          {name.toLowerCase() === code.toLowerCase() ? '센터 정보' : `센터 정보 · ${code}`}
+        </p>
+        <h1>{name}</h1>
+        <p>{address || '센터 주소가 등록되지 않았습니다.'}</p>
+        <div className="center-directory-actions center-detail-hero-actions">
+          <a href={getCenterHomepage(code)} target="_blank" rel="noopener noreferrer">
+            센터 홈페이지 방문 <span aria-hidden="true">↗</span><span className="sr-only"> (새 탭)</span>
+          </a>
+        </div>
       </header>
 
       <section className="center-detail-summary" aria-label="센터 데이터 요약">
@@ -77,7 +87,11 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
               <h3>{shift}</h3>
               <ul>
                 {routes.map(({ route, stopCount }) => (
-                  <li key={route}><span>{route}</span><strong>{stopCount}개 정류장</strong></li>
+                  <li key={route}>
+                    <Link className="center-route-link" href={getCenterRouteUrl(code, shift, route)} prefetch={false}>
+                      <span>{route}</span><strong>{stopCount}개 정류장</strong>
+                    </Link>
+                  </li>
                 ))}
               </ul>
             </article>
@@ -89,7 +103,7 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
         <h2>정류장 주소와 시간 확인</h2>
         <p>센터와 근무조·노선을 선택하면 정류장 순서, 주소, 탑승 시각을 글로 확인할 수 있습니다.</p>
         <Link className="center-detail-primary-link" href={`/stops?center=${encodeURIComponent(summary.code)}`}>
-          {summary.name} 정류장 조회
+          {name} 정류장 조회
         </Link>
       </section>
 

@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
 import { collectQualityWarnings, getDataFreshness, summarizeCenter } from '../utils/dataSummary.ts';
+import {
+  formatCenterAddress,
+  formatCenterName,
+  getCenterHomepage,
+  getCenterRouteUrl,
+  matchesCenterSearch,
+  normalizeCenterSearch,
+} from '../utils/centerDisplay.ts';
 
 const fixture = {
   code: 'TEST1',
@@ -41,5 +49,28 @@ assert.equal(
   getDataFreshness('2026-09-01 00:00', new Date('2026-09-16T00:00:00+09:00')).status,
   'current',
 );
+
+assert.equal(formatCenterAddress('경기도 안성시 원곡면 원곡물류단지 1로61 None'), '경기도 안성시 원곡면 원곡물류단지 1로61');
+assert.equal(formatCenterAddress('Address not available'), '');
+assert.equal(formatCenterAddress('None'), '');
+assert.equal(formatCenterAddress('경기 안성시 죽산면 녹배길 35'), '경기 안성시 죽산면 녹배길 35');
+assert.equal(formatCenterName('안성5센터 (ANS5)', 'ANS5'), '안성5센터');
+assert.equal(formatCenterName('안성5센터 (별관)', 'ANS5'), '안성5센터 (별관)');
+assert.equal(normalizeCenterSearch(' 안성 4 '), '안성4');
+assert.equal(normalizeCenterSearch('경기도 안성'), normalizeCenterSearch('경기 안성'));
+assert.equal(normalizeCenterSearch('인천광역시 서구'), normalizeCenterSearch('인천 서구'));
+assert.equal(normalizeCenterSearch('ａＮＳ５'), 'ans5');
+assert.equal(getCenterHomepage('ANS5'), 'https://coufc.coupang.com/ans5');
+assert.equal(matchesCenterSearch(['ANS5', '안성5센터', '경기도 안성시'], 'ANS5 안성'), true);
+assert.equal(matchesCenterSearch(['INC4', '인천4센터', '인천광역시 서구'], '인천광역'), true);
+assert.equal(matchesCenterSearch(['INC4', '인천4센터', '인천광역시 서구'], '인천 광역시 서구'), true);
+
+const routeUrl = new URL(getCenterRouteUrl('ANS5', '오후조', '안성 A+B '), 'https://coupangshuttle.pages.dev');
+assert.equal(routeUrl.pathname, '/stops');
+assert.deepEqual(Object.fromEntries(routeUrl.searchParams), {
+  center: 'ANS5',
+  shift: '오후조',
+  route: '안성 A+B ',
+});
 
 console.log('Data summary tests passed.');

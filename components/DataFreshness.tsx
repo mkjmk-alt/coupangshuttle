@@ -19,7 +19,7 @@ export function DataUpdatePill({ reviewedAt }: { reviewedAt: string }) {
   const updateLabel = status === 'stale' ? '재확인 필요' : status === 'current' ? '참고용' : '';
 
   return (
-    <div className="update-pill">
+    <div className={`update-pill${status === 'stale' ? ' is-stale' : ''}`}>
       <span className="status-dot" aria-hidden="true" />
       <span>데이터 최종 업데이트 · {formattedDate}{updateLabel && ` · ${updateLabel}`}</span>
     </div>

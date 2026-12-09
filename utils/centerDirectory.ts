@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { formatCenterAddress, formatCenterName } from '@/utils/centerDisplay';
 import {
   collectQualityWarnings,
   summarizeCenter,
@@ -67,7 +68,8 @@ export function getCenterDirectory(): CenterDirectoryItem[] {
     const data = readCenter(code);
     if (!data) return [];
     const summary = summarizeCenter(data, reviewedAt);
-    return [{ ...summary, region: getRegion(summary.address) }];
+    const address = formatCenterAddress(summary.address);
+    return [{ ...summary, address, name: formatCenterName(summary.name, code), region: getRegion(address) }];
   });
 }
 
