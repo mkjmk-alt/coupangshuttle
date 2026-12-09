@@ -4,6 +4,7 @@ import { useCallback, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
+import { getStopCoordinates } from '../utils/dataSummary';
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
 
@@ -22,8 +23,8 @@ const KakaoMapWrapper = dynamic(() => import('./KakaoMapWrapper'), {
 });
 
 interface Stop {
-  Latitude: number;
-  Longitude: number;
+  Latitude: number | string | null;
+  Longitude: number | string | null;
   Name: string;
   Time: string;
   Address: string;
@@ -400,23 +401,25 @@ export default function ShuttleExplorer() {
   }, [data, selectedFC, selectedShift, selectedRoute, compareMode, compareList]);
 
   const mapStops = useMemo((): ShuttleStop[] => {
-    return stopsForResults.map((s, idx) => {
+    return stopsForResults.flatMap((s, idx) => {
+      const coordinates = getStopCoordinates(s.Latitude, s.Longitude);
+      if (!coordinates) return [];
       // 비교 모드일 때는 비교 항목 목록의 인덱스로 컬러 결정, 단일일 때는 해당 노선 목록의 인덱스 기준
       const colorIndex = compareMode
         ? compareList.findIndex(item => item.fcCode === s.fcCode && item.shift === s.shift && item.route === s.route)
         : routeList.indexOf(s.route || '');
 
-      return {
+      return [{
         id: `${s.fcCode}-${s.route}-${s.shift}-${idx}`,
         name: s.Name,
-        lat: Number(s.Latitude),
-        lng: Number(s.Longitude),
+        lat: coordinates.latitude,
+        lng: coordinates.longitude,
         time: s.Time,
         description: s.Address,
         route: s.route,
         index: s.routeIndex,
         color: getRouteColor(s.route, colorIndex >= 0 ? colorIndex : 0)
-      };
+      }];
     });
   }, [stopsForResults, routeList, compareMode, compareList]);
 

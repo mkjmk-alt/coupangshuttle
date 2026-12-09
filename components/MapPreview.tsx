@@ -9,6 +9,7 @@ import {
   ZoomControl,
   useKakaoLoader,
 } from 'react-kakao-maps-sdk';
+import { getStopCoordinates } from '@/utils/dataSummary';
 
 interface MapPreviewStop {
   Latitude: string;
@@ -82,10 +83,8 @@ export default function MapPreview({
   const validStops = useMemo<ValidStop[]>(
     () =>
       stops.flatMap((stop, index) => {
-        const latitude = Number.parseFloat(stop.Latitude);
-        const longitude = Number.parseFloat(stop.Longitude);
-        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
-        return [{ stop, index, latitude, longitude }];
+        const coordinates = getStopCoordinates(stop.Latitude, stop.Longitude);
+        return coordinates ? [{ stop, index, ...coordinates }] : [];
       }),
     [stops],
   );
@@ -150,14 +149,13 @@ export default function MapPreview({
     if (highlightIndex === null || !stops[highlightIndex]) return;
 
     const stop = stops[highlightIndex];
-    const latitude = Number.parseFloat(stop.Latitude);
-    const longitude = Number.parseFloat(stop.Longitude);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    const coordinates = getStopCoordinates(stop.Latitude, stop.Longitude);
+    if (!coordinates) return;
 
     // Keep the SDK camera and selected-stop controls in sync on the next paint.
     const frame = window.requestAnimationFrame(() => {
-      moveMapTo(latitude, longitude);
-      setSelectedCoordinate({ latitude, longitude });
+      moveMapTo(coordinates.latitude, coordinates.longitude);
+      setSelectedCoordinate(coordinates);
       setSelectedPlaceName(stop.Name);
       setCopyState('idle');
     });

@@ -81,17 +81,20 @@ function isPlaceholder(value: unknown): boolean {
   return PLACEHOLDER_VALUES.has(textValue(value).toLocaleLowerCase('ko-KR'));
 }
 
-function hasInvalidCoordinate(stop: RawStopRecord): boolean {
-  const latitude = Number(stop.Latitude);
-  const longitude = Number(stop.Longitude);
-  return (
-    !Number.isFinite(latitude) ||
-    !Number.isFinite(longitude) ||
-    latitude < -90 ||
-    latitude > 90 ||
-    longitude < -180 ||
-    longitude > 180
-  );
+function parseCoordinate(value: unknown, limit: number): number | null {
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) return null;
+    value = Number(trimmed);
+  }
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit ? value : null;
+}
+
+export function getStopCoordinates(latitudeValue: unknown, longitudeValue: unknown) {
+  const latitude = parseCoordinate(latitudeValue, 90);
+  const longitude = parseCoordinate(longitudeValue, 180);
+  if (latitude === null || longitude === null || (latitude === 0 && longitude === 0)) return null;
+  return { latitude, longitude };
 }
 
 export function getDataFreshness(
@@ -150,7 +153,7 @@ export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
           warnings.push({ code: 'placeholder', message: '주소에 placeholder가 남아 있습니다.', shift, route, stopIndex: index });
         }
 
-        if (hasInvalidCoordinate(stop)) {
+        if (!getStopCoordinates(stop.Latitude, stop.Longitude)) {
           warnings.push({ code: 'invalid-coordinate', message: '위도 또는 경도가 유효하지 않습니다.', shift, route, stopIndex: index });
         }
 

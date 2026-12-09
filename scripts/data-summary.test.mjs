@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { collectQualityWarnings, getDataFreshness, summarizeCenter } from '../utils/dataSummary.ts';
+import { collectQualityWarnings, getDataFreshness, getStopCoordinates, summarizeCenter } from '../utils/dataSummary.ts';
 import {
   formatCenterAddress,
   formatCenterName,
@@ -43,6 +43,14 @@ assert.equal(summary.warningCount, 3);
 
 const warningCodes = new Set(collectQualityWarnings(fixture).map((warning) => warning.code));
 assert.deepEqual(warningCodes, new Set(['placeholder', 'invalid-coordinate', 'time-order']));
+
+assert.deepEqual(getStopCoordinates(' 37.1 ', 127.2), { latitude: 37.1, longitude: 127.2 });
+assert.equal(getStopCoordinates('', ''), null);
+assert.equal(getStopCoordinates('  ', 127.2), null);
+assert.equal(getStopCoordinates(37.1, null), null);
+assert.equal(getStopCoordinates(0, 0), null);
+assert.equal(getStopCoordinates(37.1, '1127.508951'), null);
+assert.equal(getStopCoordinates('37.1x', 127.2), null);
 
 assert.equal(getDataFreshness('not-a-date', new Date('2026-09-16T00:00:00+09:00')).status, 'unknown');
 assert.equal(
