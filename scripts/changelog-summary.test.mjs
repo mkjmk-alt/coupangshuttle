@@ -18,7 +18,7 @@ const fixture = {
       timestamp: '2026-07-25 21:04',
       source: 'manual',
       summary: '노선 2개 · 정류장 2개 변경',
-      stats: { centersChanged: 0, routesChanged: 2, stopsChanged: 2 },
+      stats: { centersChanged: 0, routesAdded: 5, routesChanged: 2, routesRemoved: 1, stopsChanged: 2 },
       affectedCenters: ['GYS1'],
       stopChanges: [{ before: { Latitude: '1' }, after: { Latitude: '2' } }],
     },
@@ -31,6 +31,13 @@ assert.equal(publicEntries[0].id, 'newer');
 assert.equal(publicEntries[0].sourceLabel, '관리자 수정');
 assert.equal(publicEntries[0].routesChanged, 2);
 assert.equal(publicEntries[0].stopsChanged, 2);
+assert.equal(publicEntries[0].routesAdded, 5);
+assert.equal(publicEntries[0].routesRemoved, 1);
+assert.equal(publicEntries[0].centersChanged, 0);
+assert.equal(publicEntries[0].stopsAdded, null, '옛 기록의 집계 누락은 0과 구분합니다.');
+const [partial] = summarizeChangelogPayload({ entries: [{ id: 'partial', stats: { routesAdded: -1 } }] });
+assert.equal(partial.routesAdded, null);
+assert.equal(partial.affectedCenters, null);
 assert.deepEqual(publicEntries[0].affectedCenters, ['GYS1']);
 assert.equal(JSON.stringify(publicEntries).includes('before'), false);
 assert.equal(JSON.stringify(publicEntries).includes('after'), false);

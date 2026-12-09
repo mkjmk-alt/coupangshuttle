@@ -1403,22 +1403,20 @@ function EditorContent() {
   if (authStatus === 'locked') {
     return (
       <div className="max-w-5xl mx-auto min-h-[80vh] px-4 py-8 space-y-6">
-        <UpdateStatusCards metadata={metadata} />
         <div className="flex justify-center">
           <form
             onSubmit={handleLogin}
             className="w-full max-w-md bg-white border border-slate-100 rounded-[2rem] p-8 shadow-xl shadow-slate-100 space-y-6"
           >
             <div className="text-center space-y-3">
-              <div className="text-6xl opacity-40">🔒</div>
-              <h1 className="text-2xl font-black text-slate-900 uppercase">Restricted Access</h1>
+              <h1 className="text-2xl font-black text-slate-900 uppercase">관리자 로그인</h1>
               <p className="text-slate-500 text-sm font-medium tracking-tight">
                 서버에 설정된 관리자 키를 입력해주세요.
               </p>
             </div>
             <div className="space-y-2">
               <label htmlFor="editor-key" className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">
-                Editor Key
+                관리자 편집 키
               </label>
               <input
                 id="editor-key"
@@ -1442,6 +1440,7 @@ function EditorContent() {
             </button>
           </form>
         </div>
+        <UpdateStatusCards metadata={metadata} />
         <ChangeLogPanel entries={changeLogEntries} />
       </div>
     );

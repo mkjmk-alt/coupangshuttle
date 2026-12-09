@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
@@ -10,6 +11,7 @@ const navigation = [
   { href: '/updates', label: '데이터 변경 이력', shortLabel: '변경', icon: 'updates' },
   { href: '/guide', label: '셔틀 이용 가이드', shortLabel: '가이드', icon: 'guide' },
   { href: '/faq', label: '자주 묻는 질문', shortLabel: 'FAQ', icon: 'faq' },
+  { href: '/operations', label: '운영 및 데이터 정책', shortLabel: '운영 정책', icon: 'guide' },
   { href: '/privacy', label: '개인정보처리방침', shortLabel: '개인정보', icon: 'privacy' },
   { href: '/terms', label: '이용약관', shortLabel: '약관', icon: 'terms' },
   { href: '/contact', label: '문의·제보', shortLabel: '문의', icon: 'support' },
@@ -18,7 +20,7 @@ const navigation = [
 type NavigationIconName = (typeof navigation)[number]['icon'];
 
 const sidebarNavigation = navigation.filter((item) => ['/', '/stops', '/centers', '/guide', '/faq', '/contact'].includes(item.href));
-const mobileNavigation = navigation.filter((item) => ['/', '/stops', '/contact'].includes(item.href));
+const mobileNavigation = navigation.filter((item) => ['/', '/stops', '/centers'].includes(item.href));
 
 function NavigationIcon({ name }: { name: NavigationIconName }) {
   const paths: Record<NavigationIconName, string> = {
@@ -43,16 +45,19 @@ function NavigationIcon({ name }: { name: NavigationIconName }) {
 
 export default function SiteNavigation({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname();
+  const morePanel = useRef<HTMLDivElement>(null);
+  const isCurrent = (href: string) => pathname === href || (href !== '/' && pathname.startsWith(href + '/'));
+  const moreLinks = navigation.filter((item) => !mobileNavigation.includes(item));
   const visibleNavigation = mobile ? mobileNavigation : sidebarNavigation;
 
   return (
-    <div className={mobile ? 'mobile-nav-links' : 'sidebar-nav'}>
+    <div key={pathname} className={mobile ? 'mobile-nav-links' : 'sidebar-nav'}>
       {visibleNavigation.map((item) => (
         <Link
           key={item.href}
           href={item.href}
-          aria-current={pathname === item.href ? 'page' : undefined}
-          className={`${mobile ? 'mobile-nav-link' : 'sidebar-link'} ${pathname === item.href ? 'is-active' : ''}`}
+          aria-current={isCurrent(item.href) ? (pathname === item.href ? 'page' : 'location') : undefined}
+          className={`${mobile ? 'mobile-nav-link' : 'sidebar-link'} ${isCurrent(item.href) ? 'is-active' : ''}`}
         >
           <span className={mobile ? 'mobile-nav-icon' : 'sidebar-icon'} aria-hidden="true">
             <NavigationIcon name={item.icon} />
@@ -60,6 +65,29 @@ export default function SiteNavigation({ mobile = false }: { mobile?: boolean })
           <span>{mobile ? item.shortLabel : item.label}</span>
         </Link>
       ))}
+      {mobile && (
+        <>
+          <button type="button" popoverTarget="mobile-more-panel" className={`mobile-nav-link more-trigger ${moreLinks.some((item) => isCurrent(item.href)) ? 'is-active' : ''}`}>
+            <span className="mobile-nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />
+              </svg>
+            </span>
+            더보기
+          </button>
+          <div id="mobile-more-panel" ref={morePanel} popover="auto" className="mobile-more-panel" aria-label="더보기 메뉴">
+            <div className="more-heading">
+              <strong>더보기</strong>
+              <button type="button" popoverTarget="mobile-more-panel" popoverTargetAction="hide">닫기</button>
+            </div>
+            {moreLinks.map((item) => (
+              <Link key={item.href} href={item.href} aria-current={isCurrent(item.href) ? 'page' : undefined} onClick={() => morePanel.current?.hidePopover()}>
+                <NavigationIcon name={item.icon} />{item.label}
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

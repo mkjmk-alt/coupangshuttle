@@ -1,0 +1,31 @@
+.centers-page.policy-page > header {
+  margin-bottom: 18px;
+  padding-bottom: 0;
+  border: 0;
+}
+
+.centers-page .center-directory-panel { gap: 12px; }
+.centers-page .center-directory-tools { border: 0; padding-bottom: 0; }
+.centers-page .center-directory-item h2 a,
+.center-detail-page .center-detail-actions a,
+.center-data-note a {
+  color: var(--primary-dark);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.centers-page .center-directory-actions a:first-child {
+  border-color: var(--primary);
+  background: var(--primary-dark);
+  color: white;
+}
+.center-data-note { padding: 0.3rem 0; color: var(--reading-text); }
+.center-data-note summary { width: fit-content; padding: 0.6rem 0; color: var(--ink); cursor: pointer; }
+.center-data-note p { margin: 0.25rem 0 0.65rem; }
+.center-detail-page .center-shift-picker { border: 0; padding: 0; }
+.center-shift-picker label { display: block; margin-bottom: 6px; font-weight: 700; }
+.center-shift-picker select { width: min(100%, 24rem); min-height: 46px; }
+.center-detail-page .center-shift-picker h2 { margin: 26px 0 8px; }
+.center-shift-picker h2 span { color: var(--muted); font-size: 1rem; }
+.center-detail-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+.center-detail-page .center-quality { padding-top: 4px; font-size: 0.9375rem; }
+.center-freshness .update-pill { margin: 0; }

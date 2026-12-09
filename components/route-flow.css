@@ -1,0 +1,146 @@
+.route-home-heading {
+  padding-block: clamp(1.5rem, 4vw, 3rem) 1.4rem;
+}
+.route-home-heading h1, .stop-guide-page .stop-guide-hero h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(1.65rem, 3.5vw, 2.8rem);
+  font-weight: 760;
+  line-height: 1.22;
+  letter-spacing: -.055em;
+}
+.route-home-heading em {
+  color: var(--primary-dark);
+  font-style: normal;
+}
+.route-home-heading p, .stop-guide-page .stop-guide-lead {
+  margin: .55rem 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.route-explorer { display: grid; gap: 1.25rem; }
+.route-explorer .route-search-card { padding: clamp(1.1rem, 2.5vw, 2rem); }
+.route-search-heading, .route-panel-heading, .route-selection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.route-search-heading h2, .route-panel-heading h2, .route-map-empty h2 {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+.route-explorer .route-search-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: .9rem;
+  margin-top: 1rem;
+}
+.route-search-fields > div:first-child:has(~ [hidden]) { grid-column: 1 / -1; }
+.route-search-fields > div > :first-child { display: flex; margin: 0 0 .4rem; }
+.route-search-fields select, .stop-guide-fields select { text-overflow: ellipsis; }
+.route-source { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; margin-top: 1rem; }
+.route-source .update-pill { margin: 0; min-height: 0; padding: .25rem .6rem; font-size: .81rem; }
+.route-source p, .route-panel-heading p, .route-map-empty p, .route-no-stops {
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.55;
+}
+.route-map-empty { padding: 1.4rem; }
+.route-map-empty p { margin-top: .35rem; }
+.route-workspace { display: grid; gap: 1rem; }
+.route-workspace > section { min-width: 0; overflow: hidden; }
+.route-workspace .route-map { display: flex; flex-direction: column; background: var(--card); }
+.route-panel-heading { min-height: 4.75rem; padding: .85rem 1.1rem; border-bottom: 1px solid var(--line); }
+.route-panel-heading p { margin: .2rem 0 0; }
+.route-panel-heading a, .route-selection-summary button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: .4rem .8rem;
+  color: var(--primary-dark);
+  font-size: .9rem;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--card);
+  cursor: pointer;
+}
+.route-map-canvas { position: relative; height: 19rem; }
+.route-timetable-list { list-style: none; margin: 0; padding: 0 .9rem; }
+.route-timetable-list li {
+  display: grid;
+  grid-template-columns: 2rem 4rem minmax(0, 1fr);
+  gap: .55rem;
+  align-items: baseline;
+  padding: .95rem .15rem;
+  border-bottom: 1px solid var(--soft-line);
+}
+.route-timetable-list li:last-child { border-bottom: 0; }
+.route-stop-number {
+  display: inline-grid;
+  place-content: center;
+  width: 1.75rem;
+  min-height: 1.75rem;
+  border-radius: 50%;
+  border: 2px solid;
+  background: var(--card);
+  color: var(--primary-dark);
+  font-size: .85rem;
+  font-weight: 700;
+}
+.route-stop-time, .stop-guide-page .stop-guide-time {
+  width: 4rem;
+  color: var(--primary-dark);
+  font-size: 1.12rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.route-timetable-list h3 { margin: 0; font-size: 1rem; font-weight: 720; }
+.route-timetable-list p { margin: .3rem 0 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.route-timetable-list .route-results-route-name { font-weight: 650; color: var(--primary-dark); }
+.route-no-stops { padding: 1.25rem; }
+.stop-guide-page .stop-guide-hero { padding: 0 0 1.2rem; }
+.stop-guide-page .stop-guide-card { padding: 1rem 1.2rem; }
+.route-selection-summary strong { font-size: 1.05rem; }
+.route-selection-summary p { margin: .2rem 0 0; color: var(--primary-dark); font-weight: 650; }
+.stop-guide-page .stop-guide-fields { margin: 0; }
+.route-selection-summary + .stop-guide-fields { margin-top: 1rem; }
+.stop-guide-page .stop-guide-fields[hidden], .stop-guide-fields label[hidden], .route-search-fields > [hidden] { display: none; }
+.stop-guide-fields label:first-child:has(~ [hidden]) { grid-column: 1 / -1; }
+.stop-guide-page .stop-guide-results { margin-top: 1rem; }
+.stop-guide-page .stop-guide-results-heading { display: flex; padding: 1rem 1.2rem; align-items: center; }
+.stop-guide-results-heading h2#guide-list-title { margin: 0; font-size: 1.25rem; }
+.stop-guide-results-heading .stop-guide-count { margin: 0; }
+.stop-guide-page .stop-guide-tools { flex-direction: row; align-items: center; padding: .85rem 1.2rem 0; gap: .5rem; }
+.stop-guide-tools .stop-guide-search { min-width: 0; }
+.stop-guide-tools .stop-guide-sort { flex: 0 0 8rem; }
+.stop-guide-tools .premium-input { padding-inline: .65rem; }
+.stop-guide-page .stop-guide-item { grid-template-columns: 2rem 4rem minmax(0, 1fr) auto; gap: .55rem; align-items: baseline; }
+.stop-guide-page .stop-guide-order { align-self: start; width: 1.8rem; height: 1.8rem; border-radius: 50%; }
+.stop-guide-page .stop-guide-item-body h3 { margin: 0; }
+.stop-guide-page .stop-guide-item-meta { margin-top: .3rem; }
+.stop-guide-page .stop-guide-item-actions { align-items: start; }
+@media (min-width: 981px) {
+  .route-workspace { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  .route-map-canvas, .route-timetable-list { height: 30rem; }
+  .route-timetable-list { overflow-y: auto; }
+}
+@media (max-width: 700px) {
+  .route-home-heading { padding: 1.1rem 0 1rem; }
+  .route-explorer .route-search-fields { grid-template-columns: 1fr; gap: .75rem; }
+  .route-search-heading a { padding-inline: .65rem; }
+  .route-workspace .route-timetable { grid-row: 1; }
+  .route-explorer .route-timetable-list { max-height: 26rem; overflow-y: auto; }
+  .stop-guide-page .stop-guide-item { grid-template-columns: 2rem 3.65rem minmax(0, 1fr); }
+  .stop-guide-page .stop-guide-item-actions { grid-column: 3; justify-content: flex-start; }
+  .stop-guide-page .stop-guide-results-heading, .stop-guide-page .stop-guide-tools { padding-inline: .85rem; }
+  .stop-guide-tools .stop-guide-sort { flex-basis: 7.4rem; }
+}

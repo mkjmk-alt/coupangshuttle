@@ -1,5 +1,6 @@
 'use client';
 
+import './route-flow.css';
 import { useEffect, useMemo, useState } from 'react';
 import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
 import {
@@ -32,6 +33,7 @@ export default function StopGuide() {
   const [selectedFC, setSelectedFC] = useState('');
   const [selectedShift, setSelectedShift] = useState<string | null>('');
   const [selectedRoute, setSelectedRoute] = useState<string | null>('');
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<'route' | 'name'>('route');
   const [copiedStopId, setCopiedStopId] = useState('');
@@ -58,6 +60,7 @@ export default function StopGuide() {
           setSelectedFC(requestedCenter);
           setSelectedShift(filters.shift);
           setSelectedRoute(filters.route);
+          setFiltersOpen(!(params.get('shift') && params.get('route')));
         }
         setLoading(false);
       })
@@ -121,6 +124,9 @@ export default function StopGuide() {
 
   const selectedCenterName = selectedFC ? data?.[selectedFC]?.center?.name || selectedFC : '';
 
+  const showFilters = filtersOpen || !selectedCenter ||
+    (selectedShift && selectedShift !== shiftOption) || (selectedRoute && selectedRoute !== routeOption);
+
   const handleCopyAddress = async (stop: GuideStop) => {
     const text = `${stop.Name}\n${stop.Address}`;
     try {
@@ -148,28 +154,37 @@ export default function StopGuide() {
   return (
     <main className="stop-guide-page">
       <header className="stop-guide-hero">
-        <p className="eyebrow">정류장 이용</p>
         <h1>정류장 안내</h1>
-        <p className="stop-guide-lead">지도 없이 정류장명·주소·탑승 시각을 빠르게 확인하세요.</p>
-        <p className="stop-guide-sublead">센터와 노선을 고르면 글로 읽기 편한 정류장 목록을 보여드립니다.</p>
+        {!selectedFC && <p className="stop-guide-lead">센터를 선택해 정류장과 탑승 시각을 확인하세요.</p>}
       </header>
 
-      <section className="premium-card stop-guide-card">
-        <div className="stop-guide-card-heading">
-          <div className="stop-guide-heading-icon" aria-hidden="true">⌕</div>
-          <div>
-            <h2>정류장 찾기</h2>
-            <p>물류센터, 근무조, 노선을 순서대로 선택해 주세요.</p>
+      <section className="premium-card stop-guide-card" aria-label="정류장 조회 조건">
+        {selectedCenter && (
+          <div className="route-selection-summary">
+            <div>
+              <strong>{selectedCenterName}</strong>
+              <p>{activeShift || '모든 근무조'} · {activeRoute || '모든 노선'}</p>
+            </div>
+            <button type="button" aria-expanded={Boolean(showFilters)} aria-controls="stop-guide-filters"
+              onClick={() => {
+                if (showFilters) {
+                  setSelectedShift(shiftOption);
+                  setSelectedRoute(routeOption);
+                }
+                setFiltersOpen(!showFilters);
+              }}>
+              {showFilters ? '완료' : '변경'}
+            </button>
           </div>
-        </div>
-
-        <div className="stop-guide-fields">
+        )}
+        <div id="stop-guide-filters" className="stop-guide-fields" hidden={!showFilters}>
           <label>
             <span>1. 물류센터</span>
             <select
               className="premium-input"
               value={selectedFC}
               onChange={(event) => {
+                setFiltersOpen(true);
                 setSelectedFC(event.target.value);
                 setSelectedShift('');
                 setSelectedRoute('');
@@ -182,7 +197,7 @@ export default function StopGuide() {
             </select>
           </label>
 
-          <label>
+          <label hidden={!selectedFC}>
             <span>2. 근무조</span>
             <select
               className="premium-input"
@@ -198,7 +213,7 @@ export default function StopGuide() {
             </select>
           </label>
 
-          <label>
+          <label hidden={!selectedFC}>
             <span>3. 노선</span>
             <select
               className="premium-input"
@@ -221,27 +236,15 @@ export default function StopGuide() {
           </div>
         )}
 
-        <p className="route-search-notice" role="note">{ROUTE_NOTICE}</p>
       </section>
 
-      <section className="premium-card stop-guide-results">
+      <section className="premium-card stop-guide-results" aria-labelledby="guide-list-title">
         <div className="stop-guide-results-heading">
-          <div>
-            <p className="eyebrow">조회 결과</p>
-            <h2>{selectedFC ? `${selectedCenterName} 정류장` : '정류장 목록'}</h2>
-            {showResults && (
-              <p>
-                {selectedCenter
-                  ? `${activeShift || '모든 근무조'} · ${activeRoute || '모든 노선'} 조건으로 확인 중입니다.`
-                  : '먼저 물류센터와 노선을 선택해 주세요.'}
-              </p>
-            )}
-          </div>
-          {selectedFC && selectedStops.length > 0 && (
-            <span className="stop-guide-count">{visibleStops.length}개 표시</span>
+          <h2 id="guide-list-title">정류장 시간표</h2>
+          {selectedCenter && (
+            <span className="stop-guide-count">{visibleStops.length}개 정류장</span>
           )}
         </div>
-
         {!showResults ? null : selectedStops.length > 0 ? (
           <>
             <div className="stop-guide-tools">
@@ -255,7 +258,7 @@ export default function StopGuide() {
                 />
               </label>
               <label className="stop-guide-sort">
-                <span>정렬</span>
+                <span className="sr-only">정렬</span>
                 <select className="premium-input" value={sortMode} onChange={(event) => setSortMode(event.target.value as 'route' | 'name')}>
                   <option value="route">노선 순서순</option>
                   <option value="name">정류장명순</option>
@@ -276,13 +279,13 @@ export default function StopGuide() {
                       <div className="stop-guide-order" aria-label={`${stop.routeIndex}번째 정류장`}>
                         {String(stop.routeIndex).padStart(2, '0')}
                       </div>
+                      <span className="stop-guide-time">{stop.Time}</span>
                       <div className="stop-guide-item-body">
-                        <div className="stop-guide-item-meta">
-                          <span className="stop-guide-time">{stop.Time}</span>
+                        <h3>{stop.Name}</h3>
+                        {(!activeRoute || !activeShift) && <div className="stop-guide-item-meta">
                           <span className="stop-guide-route">{stop.route}</span>
                           <span className="stop-guide-shift">{stop.shift}</span>
-                        </div>
-                        <h3>{stop.Name}</h3>
+                        </div>}
                         <p>{stop.Address || '주소 정보가 없습니다.'}</p>
                         {note && <div className="stop-guide-note">{note}</div>}
                       </div>
@@ -312,6 +315,7 @@ export default function StopGuide() {
           </div>
         )}
       </section>
+      <p className="route-search-notice" role="note">{ROUTE_NOTICE}</p>
     </main>
   );
 }

@@ -43,11 +43,24 @@ export default function OperationsPolicy() {
 
   return (
     <main className="policy-page operations-page plain-content-page mx-auto max-w-5xl px-6 py-12 text-slate-800 md:py-20">
-      <div className="mb-12 border-b-2 border-slate-900 pb-8">
-        <p className="mb-3 text-xs font-bold text-indigo-600">운영 기준</p>
-        <h1 className="mb-4 text-3xl font-bold">운영 및 데이터 정책</h1>
-        <p className="text-sm text-slate-600">공개 데이터 기준일 {metadata.lastUpdated || '확인되지 않음'}</p>
-      </div>
+      <header>
+        <h1>운영 및 데이터 정책</h1>
+        <dl className="grid gap-3">
+          <div>
+            <dt className="text-sm font-bold text-[var(--muted)]">마지막 갱신 시각</dt>
+            <dd className="font-bold">{metadata.lastUpdated ? `${metadata.lastUpdated} (한국시간)` : '확인되지 않음'}</dd>
+          </div>
+          <div>
+            <dt className="text-sm font-bold text-[var(--muted)]">자료 출처</dt>
+            <dd>센터별 공개 추출 자료와 공식 공지를 대조해 확인한 현장 제보</dd>
+          </div>
+        </dl>
+        <nav aria-label="운영 정보 바로가기" className="contact-resource-links">
+          <Link href="/updates">데이터 변경 이력</Link>
+          <a href="#operations-sources">출처·검수 기준</a>
+          <Link href="/contact">오류 제보하기</Link>
+        </nav>
+      </header>
 
       <PolicyContents items={contents} />
 

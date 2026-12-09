@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import CookieSettingsButton from '@/components/CookieSettingsButton';
+import styles from '@/components/PolicyContents.module.css';
 import { PolicyContents } from '@/components/PolicyContents';
 
 export const metadata: Metadata = {
@@ -48,16 +50,18 @@ const contents = [
 
 export default function PrivacyPolicy() {
   return (
-    <main className="policy-page legal-page mx-auto max-w-4xl bg-white px-6 py-12 text-slate-800 md:py-20">
-      <div className="mb-12 border-b-2 border-slate-900 pb-8">
-        <p className="mb-3 text-xs font-bold text-indigo-600">개인정보 보호</p>
-        <h1 className="mb-4 text-3xl font-bold">개인정보처리방침</h1>
-        <p className="text-sm text-slate-600">
-          물류센터 셔틀맵(이하 &quot;서비스&quot;) · 시행일 2026년 7월 25일
-        </p>
-      </div>
+    <main className={`policy-page legal-page ${styles.legalPage}`}>
+      <header>
+        <h1>개인정보처리방침</h1>
+        <p>물류센터 셔틀맵(이하 &quot;서비스&quot;) · 시행일 <time dateTime="2026-07-25">2026년 7월 25일</time></p>
+        <nav aria-label="개인정보 바로가기" className={styles.quickLinks}>
+          <a href="#privacy-information">처리하는 정보</a>
+          <CookieSettingsButton />
+          <a href="#privacy-contact">개인정보 문의</a>
+        </nav>
+      </header>
 
-      <PolicyContents items={contents} />
+      <PolicyContents items={contents} sidebar />
 
       <div className="policy-copy policy-sections">
         <div className="policy-summary rounded-2xl border p-6">

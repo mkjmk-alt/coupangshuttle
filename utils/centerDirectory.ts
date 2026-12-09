@@ -73,6 +73,16 @@ export function getCenterDirectory(): CenterDirectoryItem[] {
   });
 }
 
+export function getCenterSearchNames(): Record<string, string> {
+  const index = readJsonFile<{ centers?: Record<string, CenterDataLike> }>(
+    path.join(process.cwd(), 'public', 'data', 'shuttle_index.json'),
+  );
+  if (!index?.centers) return Object.fromEntries(getCenterDirectory().map(({ code, name }) => [code, name]));
+  return Object.fromEntries(Object.entries(index.centers).map(([code, entry]) => [
+    code, typeof entry.center?.name === 'string' ? formatCenterName(entry.center.name, code) : code,
+  ]));
+}
+
 export function getCenterWarnings(code: string) {
   const data = readCenter(code);
   return data ? collectQualityWarnings(data) : [];

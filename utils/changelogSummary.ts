@@ -6,10 +6,16 @@ export interface PublicChangeEntry {
   source: string;
   sourceLabel: string;
   summary: string;
-  affectedCenters: string[];
-  centersChanged: number;
-  routesChanged: number;
-  stopsChanged: number;
+  affectedCenters: string[] | null;
+  centersAdded: number | null;
+  centersChanged: number | null;
+  centersRemoved: number | null;
+  routesAdded: number | null;
+  routesChanged: number | null;
+  routesRemoved: number | null;
+  stopsAdded: number | null;
+  stopsChanged: number | null;
+  stopsRemoved: number | null;
 }
 
 interface ChangelogPayload {
@@ -34,8 +40,8 @@ function textValue(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function numberValue(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+function numberValue(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function timestampValue(value: unknown): string {
@@ -55,8 +61,8 @@ function summarizeEntry(entry: RawChangelogEntry): PublicChangeEntry | null {
 
   const stats = entry.stats && typeof entry.stats === 'object' ? entry.stats as Record<string, unknown> : {};
   const affectedCenters = Array.isArray(entry.affectedCenters)
-    ? entry.affectedCenters.filter((center): center is string => typeof center === 'string' && center.trim().length > 0)
-    : [];
+    ? [...new Set(entry.affectedCenters.map(textValue).filter(Boolean))]
+    : null;
 
   return {
     id: id || `change-${timestampValue(entry.timestamp)}`,
@@ -65,9 +71,15 @@ function summarizeEntry(entry: RawChangelogEntry): PublicChangeEntry | null {
     sourceLabel: SOURCE_LABELS[source] ?? '데이터 변경',
     summary: textValue(entry.summary) || '변경 내역 요약이 없습니다.',
     affectedCenters,
+    centersAdded: numberValue(stats.centersAdded),
     centersChanged: numberValue(stats.centersChanged),
+    centersRemoved: numberValue(stats.centersRemoved),
+    routesAdded: numberValue(stats.routesAdded),
     routesChanged: numberValue(stats.routesChanged),
+    routesRemoved: numberValue(stats.routesRemoved),
+    stopsAdded: numberValue(stats.stopsAdded),
     stopsChanged: numberValue(stats.stopsChanged),
+    stopsRemoved: numberValue(stats.stopsRemoved),
   };
 }
 

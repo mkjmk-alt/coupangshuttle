@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import styles from '@/components/PolicyContents.module.css';
 import { PolicyContents } from '@/components/PolicyContents';
 
 export const metadata: Metadata = {
@@ -24,14 +25,13 @@ const contents = [
 
 export default function TermsOfService() {
   return (
-    <main className="policy-page legal-page terms-page mx-auto max-w-4xl bg-white px-6 py-12 text-slate-800 md:py-20">
-      <div className="mb-12 border-b-2 border-slate-900 pb-8">
-        <p className="mb-3 text-xs font-bold text-indigo-600">이용약관</p>
-        <h1 className="mb-4 text-3xl font-bold">서비스 이용약관</h1>
-        <p className="text-sm text-slate-600">물류센터 셔틀맵 · 시행일 2026년 7월 19일</p>
-      </div>
+    <main className={`policy-page legal-page terms-page ${styles.legalPage}`}>
+      <header>
+        <h1>서비스 이용약관</h1>
+        <p>물류센터 셔틀맵 · 시행일 <time dateTime="2026-07-19">2026년 7월 19일</time></p>
+      </header>
 
-      <PolicyContents items={contents} />
+      <PolicyContents items={contents} sidebar />
 
       <div className="policy-copy policy-sections">
         <div className="policy-summary rounded-2xl border p-6">
@@ -43,7 +43,7 @@ export default function TermsOfService() {
         </div>
 
         <section id="terms-purpose">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">제1조 (목적)</h2>
+          <h2 className={styles.articleHeading}><span>제1조</span> 목적</h2>
           <p>
             본 약관은 운영자가 제공하는 셔틀 노선·정류장·시간 정보의 이용 조건, 운영 원칙 및
             운영자와 이용자의 권리·책임 범위를 정하는 것을 목적으로 합니다.
@@ -51,9 +51,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-service">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제2조 (서비스 성격과 계정)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제2조</span> 서비스 성격과 계정</h2>
           <ol className="list-decimal space-y-3 pl-5">
             <li>서비스는 누구나 열람할 수 있는 무료 공개 웹사이트입니다.</li>
             <li>
@@ -68,9 +66,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-notice">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제3조 (비공식성 및 상표 고지)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제3조</span> 비공식성 및 상표 고지</h2>
           <ol className="list-decimal space-y-3 pl-5">
             <li>
               서비스는 개인 운영자가 관리하는 비공식 프로젝트이며, 쿠팡(Coupang) 본사·계열사 또는
@@ -84,9 +80,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-data">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제4조 (셔틀 정보와 업데이트)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제4조</span> 셔틀 정보와 업데이트</h2>
           <ol className="list-decimal space-y-3 pl-5">
             <li>
               셔틀 정보는 운영자가 확보한 자료와 제보를 정리한 것으로, 실제 운행 변경 시점과 사이트
@@ -112,9 +106,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-user">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제5조 (이용자의 확인 의무)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제5조</span> 이용자의 확인 의무</h2>
           <ol className="list-decimal space-y-3 pl-5">
             <li>
               이용자는 탑승 전에 소속 센터의 공식 공지, 현장 안내와 담당자 안내를 최종 확인해야
@@ -129,9 +121,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-availability">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제6조 (서비스 변경과 중단)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제6조</span> 서비스 변경과 중단</h2>
           <p>
             시스템 유지보수, 데이터 점검, 외부 API·호스팅 정책 변경, 보안 사고 또는 기타 운영상
             필요한 경우 서비스의 전부 또는 일부를 변경하거나 일시 중단할 수 있습니다. 예측 가능한
@@ -140,9 +130,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-conduct">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제7조 (금지행위)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제7조</span> 금지행위</h2>
           <p className="mb-3">이용자는 다음 행위를 해서는 안 됩니다.</p>
           <ul className="list-disc space-y-2 pl-5">
             <li>서비스, 서버 또는 데이터 변경 API에 대한 무단 접근·침해·과부하 유발</li>
@@ -154,9 +142,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-ads">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제8조 (광고와 외부 서비스)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제8조</span> 광고와 외부 서비스</h2>
           <ol className="list-decimal space-y-3 pl-5">
             <li>
               서비스 운영을 위해 광고 또는 제휴 링크가 표시될 수 있습니다. 광고 쿠키는 이용자가
@@ -174,9 +160,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-liability">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제9조 (책임의 범위)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제9조</span> 책임의 범위</h2>
           <ol className="list-decimal space-y-3 pl-5">
             <li>
               운영자는 정보의 정확성과 최신성을 높이기 위해 합리적으로 노력하지만, 실시간 운행
@@ -191,9 +175,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-privacy">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제10조 (개인정보)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제10조</span> 개인정보</h2>
           <p>
             서비스 이용 과정의 정보 처리는{' '}
             <Link className="font-bold text-indigo-600 underline" href="/privacy">
@@ -205,9 +187,7 @@ export default function TermsOfService() {
         </section>
 
         <section id="terms-contact">
-          <h2 className="mb-4 border-b border-slate-200 pb-2 text-xl font-bold">
-            제11조 (약관 변경과 문의)
-          </h2>
+          <h2 className={styles.articleHeading}><span>제11조</span> 약관 변경과 문의</h2>
           <p>
             운영 내용 또는 관련 법령이 변경되면 약관을 개정할 수 있으며, 중요한 변경은 시행 전에
             서비스 화면에서 안내합니다. 약관 또는 운영에 관한 문의는{' '}

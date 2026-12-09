@@ -2,6 +2,10 @@
 
 import { useCallback, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { DataUpdatePill } from './DataFreshness';
+import { getCenterRouteUrl } from '../utils/centerDisplay';
+import './route-flow.css';
 import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
 import { getStopCoordinates } from '../utils/dataSummary';
@@ -73,7 +77,7 @@ interface CompareItem {
   route: string;
 }
 
-export default function ShuttleExplorer() {
+export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) {
   const [data, setData] = useState<ShuttleData | null>(null);
   const [loading, setLoading] = useState(true);
   const [dataVersion, setDataVersion] = useState('');
@@ -119,7 +123,7 @@ export default function ShuttleExplorer() {
   }, []);
 
   useEffect(() => {
-    if (!pendingCenter) return;
+    if (!pendingCenter || centerLoadError) return;
 
     const controller = new AbortController();
 
@@ -136,7 +140,7 @@ export default function ShuttleExplorer() {
       });
 
     return () => controller.abort();
-  }, [pendingCenter, dataVersion]);
+  }, [pendingCenter, dataVersion, centerLoadError]);
 
   // 잠금 해제 상태 복구 및 주기적 기한 체크
   useEffect(() => {
@@ -286,7 +290,7 @@ export default function ShuttleExplorer() {
     
     const fcName = data?.[selectedFC]?.center?.name || selectedFC;
     const isExist = compareList.some(
-      item => item.fcCode === selectedFC && item.shift === selectedShift && item.route === selectedRoute
+      item => item.fcCode === selectedFC && item.shift === (selectedShift || '전체') && item.route === selectedRoute
     );
 
     if (isExist) {
@@ -339,7 +343,7 @@ export default function ShuttleExplorer() {
     
     // 1. 비교 모드 활성화 시 다중 노선 데이터 병합
     if (compareMode && compareList.length > 0) {
-      const stops: (Stop & { shift: string; route: string; routeIndex: number; fcCode: string; fcName: string })[] = [];
+      const stops: (Stop & { shift: string; route: string; fcCode: string; fcName: string })[] = [];
       
       compareList.forEach((item) => {
         const shifts = data[item.fcCode]?.shifts;
@@ -349,12 +353,11 @@ export default function ShuttleExplorer() {
         const extractStops = (shiftName: string, routeName: string) => {
           const routeStops = shifts[shiftName]?.[routeName];
           if (routeStops) {
-            routeStops.forEach((stop, idx) => {
+            routeStops.forEach((stop) => {
               stops.push({
                 ...stop,
                 shift: shiftName,
                 route: routeName,
-                routeIndex: idx + 1,
                 fcCode: item.fcCode,
                 fcName: item.fcName
               });
@@ -379,18 +382,17 @@ export default function ShuttleExplorer() {
     if (!selectedFC) return [];
     const shifts = data[selectedFC]?.shifts;
     if (!shifts) return [];
-    const stops: (Stop & { shift: string; route: string; routeIndex: number; fcCode: string; fcName: string })[] = [];
+    const stops: (Stop & { shift: string; route: string; fcCode: string; fcName: string })[] = [];
 
     Object.entries(shifts).forEach(([shiftName, routes]) => {
       if (selectedShift && shiftName !== selectedShift) return;
       Object.entries(routes).forEach(([routeName, routeStops]) => {
         if (!selectedRoute || routeName !== selectedRoute) return;
-        routeStops.forEach((stop, idx) => {
+        routeStops.forEach((stop) => {
           stops.push({
             ...stop,
             shift: shiftName,
             route: routeName,
-            routeIndex: idx + 1,
             fcCode: selectedFC,
             fcName: data[selectedFC]?.center?.name || selectedFC
           });
@@ -400,28 +402,33 @@ export default function ShuttleExplorer() {
     return stops;
   }, [data, selectedFC, selectedShift, selectedRoute, compareMode, compareList]);
 
-  const mapStops = useMemo((): ShuttleStop[] => {
-    return stopsForResults.flatMap((s, idx) => {
-      const coordinates = getStopCoordinates(s.Latitude, s.Longitude);
-      if (!coordinates) return [];
-      // 비교 모드일 때는 비교 항목 목록의 인덱스로 컬러 결정, 단일일 때는 해당 노선 목록의 인덱스 기준
-      const colorIndex = compareMode
-        ? compareList.findIndex(item => item.fcCode === s.fcCode && item.shift === s.shift && item.route === s.route)
-        : routeList.indexOf(s.route || '');
+  const timetable = useMemo(() => stopsForResults.map((stop, index) => {
+    const colorIndex = compareMode
+      ? compareList.findIndex((item) => item.fcCode === stop.fcCode &&
+          (item.shift === '전체' || item.shift === stop.shift) && item.route === stop.route)
+      : routeList.indexOf(stop.route);
+    return {
+      ...stop,
+      number: index + 1,
+      color: getRouteColor(stop.route, Math.max(colorIndex, 0)),
+    };
+  }), [stopsForResults, compareMode, compareList, routeList]);
 
-      return [{
-        id: `${s.fcCode}-${s.route}-${s.shift}-${idx}`,
-        name: s.Name,
-        lat: coordinates.latitude,
-        lng: coordinates.longitude,
-        time: s.Time,
-        description: s.Address,
-        route: s.route,
-        index: s.routeIndex,
-        color: getRouteColor(s.route, colorIndex >= 0 ? colorIndex : 0)
-      }];
-    });
-  }, [stopsForResults, routeList, compareMode, compareList]);
+  const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
+    const coordinates = getStopCoordinates(stop.Latitude, stop.Longitude);
+    if (!coordinates) return [];
+    return [{
+      id: `${stop.fcCode}-${stop.route}-${stop.shift}-${stop.number}`,
+      name: stop.Name,
+      lat: coordinates.latitude,
+      lng: coordinates.longitude,
+      time: stop.Time,
+      description: stop.Address,
+      route: stop.route,
+      index: stop.number,
+      color: stop.color,
+    }];
+  }), [timetable]);
 
   if (loading) {
     return (
@@ -438,24 +445,11 @@ export default function ShuttleExplorer() {
   }
 
   return (
-    <div className="space-y-12 pb-20">
-      {/* Search Console */}
-      <section className="premium-card route-search-card p-5 sm:p-8 lg:p-10 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-50/50 rounded-full blur-3xl -mr-32 -mt-32"></div>
-        <div className="relative z-10">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between items-start gap-4 mb-8">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200">
-                        <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 className="text-2xl font-black text-slate-900 tracking-tight">센터별 셔틀 노선 찾기</h2>
-                        <p className="text-sm font-semibold text-slate-400">센터, 근무조, 노선을 순서대로 선택해 주세요.</p>
-                    </div>
-                </div>
-
+    <div className="route-explorer">
+      <section className="premium-card route-search-card">
+        <div>
+            <div className="route-search-heading">
+                <h2>노선 찾기</h2>
                 {selectedFC && (
                     <a 
                         href={`https://coufc.coupang.com/${selectedFC.toLowerCase()}/shuttle`}
@@ -471,7 +465,7 @@ export default function ShuttleExplorer() {
                 )}
             </div>
             
-            <div className="route-search-fields grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 items-end">
+            <div className="route-search-fields">
                 <div className="group space-y-3">
                     <label htmlFor="shuttle-center" className="route-field-label text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em] ml-1">1. 물류센터</label>
                     <div className="relative">
@@ -497,14 +491,14 @@ export default function ShuttleExplorer() {
                     </div>
                 </div>
 
-                <div className="group space-y-3">
+                <div hidden={!selectedFC} className="group space-y-3">
                     <label htmlFor="shuttle-shift" className="route-field-label text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em] ml-1">2. 근무조</label>
                     <div className="relative">
                         <select 
                         id="shuttle-shift"
                         className="premium-input appearance-none pr-12 cursor-pointer disabled:bg-slate-50 disabled:text-slate-300 disabled:border-slate-100"
                         value={selectedShift}
-                        disabled={!selectedFC}
+                        disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
                         onChange={(e) => {
                             setSelectedShift(e.target.value);
                             setSelectedRoute('');
@@ -521,7 +515,7 @@ export default function ShuttleExplorer() {
                     </div>
                 </div>
 
-                <div className="group space-y-3">
+                <div hidden={!selectedFC} className="group space-y-3">
                     <div className="flex justify-between items-center px-1">
                         <label htmlFor="shuttle-route" className="route-field-label text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em]">3. 노선</label>
                         {selectedFC && selectedRoute && (
@@ -538,7 +532,7 @@ export default function ShuttleExplorer() {
                         id="shuttle-route"
                         className="premium-input appearance-none pr-12 cursor-pointer disabled:bg-slate-50 disabled:text-slate-300 disabled:border-slate-100"
                         value={selectedRoute}
-                        disabled={!selectedFC}
+                        disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
                         onChange={(e) => setSelectedRoute(e.target.value)}
                         >
                         {routeList.map(route => (
@@ -563,7 +557,10 @@ export default function ShuttleExplorer() {
                 {centerLoadError || '선택한 센터의 노선 정보를 불러오고 있습니다.'}
               </div>
             )}
-            <p className="route-search-notice" role="note">{ROUTE_NOTICE}</p>
+            <div className="route-source">
+              <DataUpdatePill reviewedAt={reviewedAt} />
+              <p>비공식 안내 · 탑승 전 센터의 최신 공지를 확인하세요.</p>
+            </div>
         </div>
       </section>
 
@@ -636,206 +633,54 @@ export default function ShuttleExplorer() {
         </section>
       )}
 
-      {/* Map Display */}
       {!selectedFC && !compareMode ? (
-        <section className="premium-card mx-[-4px] flex min-h-[190px] items-center justify-center p-6 text-center sm:mx-0 sm:min-h-[220px]">
-          <div className="max-w-md">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-2xl">
-              🗺️
-            </div>
-            <h3 className="mb-2 text-xl font-black tracking-tight text-slate-900">
-              먼저 물류센터를 선택해 주세요
-            </h3>
-            <p className="text-sm font-medium leading-relaxed text-slate-500">
-              센터를 선택하면 해당 센터의 노선과 정류장을 지도에서 확인할 수 있습니다.
-            </p>
-          </div>
+        <section className="premium-card route-map-empty">
+          <h2>노선 지도와 시간표</h2>
+          <p>물류센터를 선택하면 정류장 위치와 탑승 순서가 표시됩니다.</p>
         </section>
-      ) : (
-        <section className="kakao-map-container relative mx-[-4px] sm:mx-0">
-          <div className="h-[550px] w-full relative group">
-            <KakaoMapWrapper stops={mapStops.length > 0 ? mapStops : []} />
-
-            {/* Legend / Overlay */}
-            {data && (selectedFC || compareMode) && (
-              <div className="absolute top-6 left-6 z-20 hidden md:block">
-                <div className="glass-effect px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3">
-                  <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(239,68,68,0.5)]"></div>
-                  <span className="text-sm font-black text-slate-800 tracking-tight">
-                    {compareMode ? `노선 비교 모드 (${compareList.length}개 노선)` : `${data[selectedFC]?.center?.name} - ${selectedShift || '전체'}`}
-                  </span>
-                </div>
+      ) : (compareMode || (!centerLoading && !centerLoadError)) ? (
+        <div className="route-workspace">
+          <section className="kakao-map-container route-map" aria-labelledby="route-map-title">
+            <div className="route-panel-heading">
+              <h2 id="route-map-title">노선 지도</h2>
+              <p>{compareMode ? `비교 중인 노선 ${compareList.length}개` : `${selectedShift || '모든 근무조'} · ${selectedRoute || '등록된 노선 없음'}`}</p>
+            </div>
+            <div className="route-map-canvas">
+              <KakaoMapWrapper stops={mapStops} />
+            </div>
+          </section>
+          <section className="premium-card route-timetable" aria-labelledby="route-timetable-title">
+            <div className="route-panel-heading">
+              <div>
+                <h2 id="route-timetable-title">{compareMode ? '비교 노선 통합 시간표' : '정류장·운행 시각'}</h2>
+                <p>{stopsForResults.length}개 정류장 · {compareMode ? '운행 시각순' : '노선 순서순'}</p>
               </div>
-            )}
-          </div>
-        </section>
-      )}
-      <CoupangBanner />
-
-      {/* Results Section */}
-      {(selectedRoute || compareMode) && (
-        <section className="premium-card overflow-hidden">
-        <div className="px-6 sm:px-10 py-6 sm:py-8 bg-slate-50/50 backdrop-blur-sm border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-                <div className="w-1.5 h-8 bg-indigo-600 rounded-full"></div>
-                <div>
-                   <h3 className="text-xl font-black text-slate-900 tracking-tight">
-                     {compareMode ? '비교 노선 통합 시간표' : '정류장·운행 시각'}
-                   </h3>
-                   <p className="text-xs font-bold text-slate-400 mt-0.5">
-                     {compareMode ? '비교함에 담은 노선을 시간순으로 표시합니다.' : '노선에 등록된 정류장 순서와 운행 시각입니다.'}
-                   </p>
-                </div>
-            </div>
-            {data && (selectedFC || compareMode) && (
-                <div className="flex items-center gap-2 bg-white px-4 py-2 rounded-xl border border-indigo-100 shadow-sm">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
-                      {compareMode ? '노선 비교 중' : `${selectedFC} 노선 표시 중`}
-                    </span>
-                </div>
-            )}
-        </div>
-        
-        {/* Mobile-Optimized List (visible only on mobile) */}
-        <div className="md:hidden divide-y divide-slate-100 max-h-[500px] overflow-y-auto relative">
-          {stopsForResults.length > 0 ? (
-            stopsForResults.map((stop, index) => {
-              // 비교 모드 인덱스
-              const cIdx = compareMode 
-                ? compareList.findIndex(item => item.fcCode === stop.fcCode && item.shift === stop.shift && item.route === stop.route)
-                : -1;
-              const routeColor = compareMode && cIdx >= 0 ? getRouteColor(stop.route, cIdx) : undefined;
-
-              return (
-                <div key={`${stop.fcCode}-${stop.route}-${index}`} className="p-5 space-y-3 hover:bg-indigo-50/30 transition-colors">
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-black text-slate-300 font-outfit">
-                        {compareMode ? '⏰' : String(stop.routeIndex).padStart(2, '0')}
-                      </span>
-                      <h4 className="font-bold text-slate-900 text-base uppercase tracking-tight">{stop.Name}</h4>
-                    </div>
-                    <span className="text-sm font-black text-indigo-600 bg-indigo-50 px-3 py-1 rounded-lg border border-indigo-100/50 font-outfit">
-                      {stop.Time}
-                    </span>
-                  </div>
-                  
-                  <div className="flex flex-wrap gap-2">
-                    <div 
-                      className="px-2.5 py-0.5 text-white rounded-md text-[9px] font-black tracking-widest uppercase"
-                      style={{ backgroundColor: routeColor || '#0f172a' }}
-                    >
-                      {compareMode ? `[${stop.fcName}] ${stop.route}` : stop.route}
-                    </div>
-                    <span className="text-[9px] font-bold text-indigo-500 uppercase tracking-tighter mt-0.5">{stop.shift}</span>
-                  </div>
-
-                  <p className="text-xs text-slate-500 font-medium leading-relaxed">
-                    {stop.Address}
-                  </p>
-
-                  {stop.Info && (
-                    <div className="flex items-start gap-2 text-[10px] text-orange-600 font-bold bg-orange-50/50 p-2 rounded-lg border border-orange-100 italic">
-                      <span>🔔</span>
-                      <span className="leading-tight">{stop.Info}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          ) : (
-             <div className="py-20 text-center px-6">
-                <p className="text-slate-900 font-black text-lg tracking-tight">표시할 노선이 없습니다</p>
-                <p className="text-slate-400 text-xs font-medium mt-2">물류센터와 노선을 선택하거나 비교함에서 노선 비교를 시작해 주세요.</p>
-             </div>
-          )}
-        </div>
-
-        {/* Desktop Table (hidden on mobile) */}
-        <div className="hidden md:block overflow-auto max-h-[550px] relative">
-          <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 z-10">
-              <tr className="bg-slate-50/95 backdrop-blur-md text-slate-400 text-[10px] uppercase tracking-[0.2em] font-black border-b border-slate-200 shadow-sm">
-                <th className="pl-10 pr-4 py-6 w-20 text-center">순서</th>
-                <th className="px-6 py-6 w-40">시각</th>
-                <th className="px-6 py-6">정류장명</th>
-                <th className="px-6 py-6">노선·근무조</th>
-                <th className="px-6 py-6 pr-10">위치·탑승 안내</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50/50">
-              {stopsForResults.length > 0 ? (
-                stopsForResults.map((stop, index) => {
-                  const cIdx = compareMode 
-                    ? compareList.findIndex(item => item.fcCode === stop.fcCode && item.shift === stop.shift && item.route === stop.route)
-                    : -1;
-                  const routeColor = compareMode && cIdx >= 0 ? getRouteColor(stop.route, cIdx) : undefined;
-
-                  return (
-                    <tr key={`${stop.fcCode}-${stop.route}-${index}`} className="group hover:bg-indigo-50/30 transition-all duration-300">
-                      <td className="pl-10 pr-4 py-6 text-center">
-                          <span className="text-sm font-black text-slate-300 group-hover:text-indigo-400 transition-colors font-outfit">
-                              {compareMode ? `${index + 1}` : String(stop.routeIndex).padStart(2, '0')}
-                          </span>
-                      </td>
-                      <td className="px-6 py-6">
-                          <div className="flex items-center gap-2">
-                              <span className="text-lg font-black text-indigo-600 bg-indigo-50 px-4 py-1.5 rounded-xl border border-indigo-100/50 shadow-sm group-hover:scale-105 transition-transform font-outfit">
-                                  {stop.Time}
-                              </span>
-                          </div>
-                      </td>
-                      <td className="px-6 py-6">
-                          <div className="font-bold text-slate-900 text-lg tracking-tight group-hover:text-indigo-900 transition-colors uppercase">{stop.Name}</div>
-                      </td>
-                      <td className="px-6 py-6">
-                          <div className="flex flex-col gap-1">
-                              <div 
-                                className="route-results-route-name px-3 py-1 text-white rounded-lg text-[10px] font-black inline-block tracking-widest w-fit"
-                                style={{ backgroundColor: routeColor || '#0f172a' }}
-                              >
-                                {compareMode ? `[${stop.fcName}] ${stop.route}` : stop.route}
-                              </div>
-                              <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-tighter ml-0.5">{stop.shift}</span>
-                          </div>
-                      </td>
-                      <td className="px-6 py-6 pr-10">
-                          <div className="flex flex-col gap-2">
-                              <div className="text-sm text-slate-500 font-medium leading-relaxed max-w-sm">
-                                  {stop.Address}
-                              </div>
-                              {stop.Info && (
-                                  <div className="flex items-start gap-2 text-[11px] text-orange-600 font-bold bg-orange-50/50 p-2.5 rounded-xl border border-orange-100 w-fit">
-                                      <span className="animate-bounce">🔔</span>
-                                      <span className="leading-tight">{stop.Info}</span>
-                                  </div>
-                              )}
-                          </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td colSpan={5} className="py-40 text-center">
-                    <div className="flex flex-col items-center justify-center space-y-4 max-w-xs mx-auto">
-                        <div className="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mb-2">
-                            <span className="text-5xl grayscale opacity-30">🚍</span>
-                        </div>
-                        <p className="text-slate-900 font-black text-xl tracking-tight">표시할 노선이 없습니다</p>
-                        <p className="text-slate-400 text-sm font-medium leading-relaxed">
-                            물류센터와 노선을 선택하거나 비교함에 노선을 담아 비교해 주세요.
-                        </p>
-                    </div>
-                  </td>
-                </tr>
+              {!compareMode && selectedRoute && (
+                <Link href={getCenterRouteUrl(selectedFC, selectedShift || 'all', selectedRoute)}>정류장 안내</Link>
               )}
-            </tbody>
-          </table>
+            </div>
+            {stopsForResults.length > 0 ? (
+              <ol className="route-timetable-list">
+                {timetable.map((stop) => (
+                  <li key={`${stop.fcCode}-${stop.shift}-${stop.route}-${stop.number}`}>
+                    <span className="route-stop-number" style={{ borderColor: stop.color }}>{stop.number}</span>
+                    <span className="route-stop-time">{stop.Time}</span>
+                    <div>
+                      <h3>{stop.Name}</h3>
+                      {(compareMode || !selectedShift) && (
+                        <p className="route-results-route-name">{compareMode && `${stop.fcName} · `}{stop.shift} · {stop.route}</p>
+                      )}
+                      <p>{stop.Address}</p>
+                      {stop.Info && <p className="stop-guide-note">{stop.Info}</p>}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="route-no-stops">선택한 조건에 등록된 정류장이 없습니다.</p>}
+          </section>
         </div>
-        </section>
-      )}
+      ) : null}
+      <CoupangBanner />
 
       {/* Ad Gate / Premium Lock Modal */}
       {showAdModal && (
