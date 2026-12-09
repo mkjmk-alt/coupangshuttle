@@ -137,7 +137,6 @@
   .route-home-heading { padding: 1.1rem 0 1rem; }
   .route-explorer .route-search-fields { grid-template-columns: 1fr; gap: .75rem; }
   .route-search-heading a { padding-inline: .65rem; }
-  .route-workspace .route-timetable { grid-row: 1; }
   .route-explorer .route-timetable-list { max-height: 26rem; overflow-y: auto; }
   .stop-guide-page .stop-guide-item { grid-template-columns: 2rem 3.65rem minmax(0, 1fr); }
   .stop-guide-page .stop-guide-item-actions { grid-column: 3; justify-content: flex-start; }
