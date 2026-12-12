@@ -163,6 +163,12 @@ def append_change_log(timestamp, before, after):
     return entry
 
 def merge_stops(base_stops, update_stops, manual_stops):
+    # A full route edit can include renamed, inserted, or removed stops.
+    if manual_stops is None:
+        return update_stops
+    if update_stops == base_stops:
+        return manual_stops
+
     base_dict = {get_stop_key(s): s for s in base_stops}
     manual_dict = {get_stop_key(s): s for s in manual_stops}
     
@@ -219,7 +225,11 @@ def merge_data():
             
             for route_name, update_stops in update_routes.items():
                 base_stops = base_routes.get(route_name, [])
-                manual_stops = manual_routes.get(route_name, [])
+                manual_stops = manual_routes.get(route_name)
+                if manual_stops is not None:
+                    # Earlier official corrections already supersede stale manual values.
+                    current_routes = current.get(fc_code, {}).get("shifts", {}).get(shift_name, {})
+                    manual_stops = current_routes.get(route_name, manual_stops)
                 
                 final_routes[route_name] = merge_stops(base_stops, update_stops, manual_stops)
                 

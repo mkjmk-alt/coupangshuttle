@@ -8,7 +8,8 @@ import { getCenterRouteUrl } from '../utils/centerDisplay';
 import './route-flow.css';
 import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
-import { getStopCoordinates } from '../utils/dataSummary';
+import RouteShortcuts from './RouteShortcuts';
+import { getStopCoordinates, parseTime } from '../utils/dataSummary';
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
 
@@ -33,6 +34,7 @@ interface Stop {
   Time: string;
   Address: string;
   Info?: string;
+  Remarks?: string;
 }
 
 interface RouteMap {
@@ -80,6 +82,8 @@ interface CompareItem {
 export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) {
   const [data, setData] = useState<ShuttleData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [focus, setFocus] = useState<{ stops: ShuttleStop[]; number: number } | null>(null);
   const [dataVersion, setDataVersion] = useState('');
   const [usesCenterFiles, setUsesCenterFiles] = useState(false);
   const [failedCenter, setFailedCenter] = useState('');
@@ -120,7 +124,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (!pendingCenter || centerLoadError) return;
@@ -145,7 +149,12 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
   // 잠금 해제 상태 복구 및 주기적 기한 체크
   useEffect(() => {
     const checkUnlockStatus = () => {
-      const expiry = localStorage.getItem('compare_unlocked_until');
+      let expiry;
+      try {
+        expiry = localStorage.getItem('compare_unlocked_until');
+      } catch {
+        return;
+      }
       if (expiry) {
         const timeDiff = Number(expiry) - Date.now();
         if (timeDiff > 0) {
@@ -178,7 +187,13 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
   const unlockFeature = useCallback(() => {
     const expireTime = Date.now() + 60 * 60 * 1000;
-    localStorage.setItem('compare_unlocked_until', String(expireTime));
+    try {
+      localStorage.setItem('compare_unlocked_until', String(expireTime));
+    } catch {
+      setShowAdModal(false);
+      alert('비교 기능을 사용하려면 브라우저의 사이트 데이터 저장을 허용해 주세요.');
+      return;
+    }
     setUnlocked(true);
     setShowAdModal(false);
     setUnlockedTimeLeft('60분 남음');
@@ -290,7 +305,8 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     
     const fcName = data?.[selectedFC]?.center?.name || selectedFC;
     const isExist = compareList.some(
-      item => item.fcCode === selectedFC && item.shift === (selectedShift || '전체') && item.route === selectedRoute
+      item => item.fcCode === selectedFC && item.route === selectedRoute &&
+        (!selectedShift || item.shift === '전체' || item.shift === selectedShift)
     );
 
     if (isExist) {
@@ -375,7 +391,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       });
 
       // 비교 모드일 때는 시간순(오름차순)으로 전체 정렬하여 제공
-      return stops.sort((a, b) => a.Time.localeCompare(b.Time));
+      return stops.sort((a, b) => (parseTime(a.Time) ?? Infinity) - (parseTime(b.Time) ?? Infinity));
     }
 
     // 2. 일반 단일 노선 조회 모드
@@ -410,25 +426,41 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     return {
       ...stop,
       number: index + 1,
+      coordinates: getStopCoordinates(stop.Latitude, stop.Longitude),
       color: getRouteColor(stop.route, Math.max(colorIndex, 0)),
     };
   }), [stopsForResults, compareMode, compareList, routeList]);
 
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
-    const coordinates = getStopCoordinates(stop.Latitude, stop.Longitude);
+    const coordinates = stop.coordinates;
     if (!coordinates) return [];
     return [{
       id: `${stop.fcCode}-${stop.route}-${stop.shift}-${stop.number}`,
       name: stop.Name,
       lat: coordinates.latitude,
       lng: coordinates.longitude,
-      time: stop.Time,
+      time: parseTime(stop.Time) === null ? '시각 확인 필요' : stop.Time,
       description: stop.Address,
       route: stop.route,
       index: stop.number,
       color: stop.color,
     }];
   }), [timetable]);
+
+  const focusedNumber = focus?.stops === mapStops ? focus.number : null;
+
+  function focusOnMap(number: number) {
+    setFocus({ stops: mapStops, number });
+    document.getElementById('route-map-title')?.scrollIntoView({ block: 'center' });
+  }
+
+  function focusInList(number: number | null) {
+    setFocus(number === null ? null : { stops: mapStops, number });
+    if (number === null) return;
+    const row = document.getElementById(`route-stop-${number}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest' });
+  }
 
   if (loading) {
     return (
@@ -442,6 +474,13 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
         <p className="route-search-notice mt-5" role="note">{ROUTE_NOTICE}</p>
       </div>
     );
+  }
+
+  if (!data) {
+    return <div className="route-problem" role="alert">
+      센터 목록을 불러오지 못했습니다.
+      <button className="route-retry" onClick={() => { setLoading(true); setAttempt(attempt + 1); }}>다시 시도</button>
+    </div>;
   }
 
   return (
@@ -555,8 +594,21 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
                 role="status"
               >
                 {centerLoadError || '선택한 센터의 노선 정보를 불러오고 있습니다.'}
+                {centerLoadError && <button className="route-retry" onClick={() => setFailedCenter('')}>다시 시도</button>}
               </div>
             )}
+            <RouteShortcuts
+              centers={data}
+              current={!compareMode && !centerLoading && !centerLoadError && selectedShift && selectedRoute
+                ? { center: selectedFC, shift: selectedShift, route: selectedRoute } : undefined}
+              onSelect={({ center, shift, route }) => {
+                setCompareMode(false);
+                setFailedCenter('');
+                setSelectedFC(center);
+                setSelectedShift(shift);
+                setSelectedRoute(route);
+              }}
+            />
             <div className="route-source">
               <DataUpdatePill reviewedAt={reviewedAt} />
               <p>비공식 안내 · 탑승 전 센터의 최신 공지를 확인하세요.</p>
@@ -622,6 +674,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
                   <div className="text-[10px] font-semibold text-slate-400 mt-1">{item.shift} - {item.route}</div>
                 </div>
                 <button
+                  aria-label={`${item.fcName} ${item.shift} ${item.route} 비교함에서 삭제`}
                   onClick={() => handleRemoveFromCompare(idx)}
                   className="text-slate-300 hover:text-red-500 transition-colors font-bold text-xs ml-2 cursor-pointer"
                 >
@@ -646,8 +699,11 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
               <p>{compareMode ? `비교 중인 노선 ${compareList.length}개` : `${selectedShift || '모든 근무조'} · ${selectedRoute || '등록된 노선 없음'}`}</p>
             </div>
             <div className="route-map-canvas">
-              <KakaoMapWrapper stops={mapStops} />
+              <KakaoMapWrapper stops={mapStops} focused={focusedNumber} onFocusStop={focusInList} />
             </div>
+            {mapStops.length > 0 && mapStops.length < timetable.length && (
+              <p className="route-position-note">위치 확인이 필요한 {timetable.length - mapStops.length}곳은 시간표에만 표시합니다.</p>
+            )}
           </section>
           <section className="premium-card route-timetable" aria-labelledby="route-timetable-title">
             <div className="route-panel-heading">
@@ -662,16 +718,22 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             {stopsForResults.length > 0 ? (
               <ol className="route-timetable-list">
                 {timetable.map((stop) => (
-                  <li key={`${stop.fcCode}-${stop.shift}-${stop.route}-${stop.number}`}>
+                  <li key={`${stop.fcCode}-${stop.shift}-${stop.route}-${stop.number}`}
+                    tabIndex={-1} id={`route-stop-${stop.number}`}
+                    className={focusedNumber === stop.number ? 'is-focused' : undefined}>
                     <span className="route-stop-number" style={{ borderColor: stop.color }}>{stop.number}</span>
-                    <span className="route-stop-time">{stop.Time}</span>
+                    <span className="route-stop-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
                     <div>
                       <h3>{stop.Name}</h3>
                       {(compareMode || !selectedShift) && (
                         <p className="route-results-route-name">{compareMode && `${stop.fcName} · `}{stop.shift} · {stop.route}</p>
                       )}
-                      <p>{stop.Address}</p>
-                      {stop.Info && <p className="stop-guide-note">{stop.Info}</p>}
+                      {stop.Address && <p>{stop.Address}</p>}
+                      {(stop.Remarks || stop.Info) && <p className="stop-guide-note">{stop.Remarks || stop.Info}</p>}
+                      {stop.coordinates ? (
+                        <button type="button" className="route-focus" aria-pressed={focusedNumber === stop.number}
+                          onClick={() => focusOnMap(stop.number)}>지도에서 보기</button>
+                      ) : <p>위치 확인 필요</p>}
                     </div>
                   </li>
                 ))}

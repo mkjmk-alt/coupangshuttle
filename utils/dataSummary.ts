@@ -23,6 +23,7 @@ export type QualityWarningCode =
   | 'missing-address'
   | 'placeholder'
   | 'invalid-coordinate'
+  | 'invalid-time'
   | 'time-order';
 
 export interface QualityWarning {
@@ -68,7 +69,7 @@ function daysBetween(later: Date, earlier: Date): number {
   return Math.max(0, Math.floor((later.getTime() - earlier.getTime()) / 86_400_000));
 }
 
-function parseTime(value: unknown): number | null {
+export function parseTime(value: unknown): number | null {
   const match = textValue(value).match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return null;
   const hours = Number(match[1]);
@@ -93,8 +94,20 @@ function parseCoordinate(value: unknown, limit: number): number | null {
 export function getStopCoordinates(latitudeValue: unknown, longitudeValue: unknown) {
   const latitude = parseCoordinate(latitudeValue, 90);
   const longitude = parseCoordinate(longitudeValue, 180);
-  if (latitude === null || longitude === null || (latitude === 0 && longitude === 0)) return null;
+  // Keep the domestic service area broad enough to include offshore islands.
+  if (latitude === null || longitude === null) return null;
+  if (latitude < 33 || latitude > 39 || longitude < 124 || longitude > 132) return null;
   return { latitude, longitude };
+}
+
+export function getStopMapLinks(stop: { Name: string; Latitude?: unknown; Longitude?: unknown }) {
+  const point = getStopCoordinates(stop.Latitude, stop.Longitude);
+  if (!point) return null;
+  const coordinates = `${point.latitude},${point.longitude}`;
+  return {
+    kakao: `https://map.kakao.com/link/map/${encodeURIComponent(stop.Name)},${coordinates}`,
+    naver: `https://map.naver.com/v5/search/${coordinates}`,
+  };
 }
 
 export function getDataFreshness(
@@ -158,7 +171,9 @@ export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
         }
 
         const time = parseTime(stop.Time);
-        if (time !== null && previousTime !== null && time < previousTime) {
+        if (time === null) {
+          warnings.push({ code: 'invalid-time', message: '운행 시각을 확인해 주세요.', shift, route, stopIndex: index });
+        } else if (previousTime !== null && time < previousTime) {
           warnings.push({ code: 'time-order', message: '같은 노선의 시간이 앞 정류장보다 빠릅니다.', shift, route, stopIndex: index });
         }
         if (time !== null) previousTime = time;

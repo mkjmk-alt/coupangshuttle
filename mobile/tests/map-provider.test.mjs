@@ -81,3 +81,13 @@ test('rejects a failed Kakao network request for views mounting after the failur
   await assert.rejects(firstView, /Kakao Maps SDK/);
   await assert.rejects(load('example'), /Kakao Maps SDK/);
 });
+
+test('domestic shuttle positions skip placeholder pins while retaining valid stops', async () => {
+  const { locateStops, shuttleCoordinates } = await import('../src/services/mapProvider.mjs');
+  const stops = [
+    { Latitude: '1', Longitude: '1' },
+    { Latitude: '35.12', Longitude: '35.12' },
+    { Latitude: '35.12', Longitude: '129.12' },
+  ];
+  assert.deepEqual(locateStops(stops, shuttleCoordinates), [{ stop: stops[2], lat: 35.12, lng: 129.12 }]);
+});

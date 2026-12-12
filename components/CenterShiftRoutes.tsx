@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { getCenterRouteUrl } from '@/utils/centerDisplay';
+import { getCenterRouteUrl, normalizeCenterSearch } from '@/utils/centerDisplay';
 
 interface ShiftRoutes {
   shift: string;
@@ -11,20 +11,28 @@ interface ShiftRoutes {
 
 export default function CenterShiftRoutes({ code, shifts }: { code: string; shifts: ShiftRoutes[] }) {
   const [choice, setChoice] = useState(shifts[0]?.shift ?? '');
+  const [query, setQuery] = useState('');
   const selected = shifts.find(({ shift }) => shift === choice) ?? shifts[0];
 
   if (!selected) return <p>등록된 근무조와 노선이 없습니다.</p>;
 
+  const routes = selected.routes.filter(({ route }) => normalizeCenterSearch(route).includes(normalizeCenterSearch(query)));
+
   return (
     <section aria-label="근무조별 노선" className="center-shift-item center-shift-picker">
       <label htmlFor="center-shift">근무조 선택</label>
-      <select id="center-shift" className="premium-input" value={selected.shift} onChange={(event) => setChoice(event.target.value)}>
+      <select id="center-shift" className="premium-input" value={selected.shift} onChange={(event) => { setChoice(event.target.value); setQuery(''); }}>
         {shifts.map(({ shift }) => <option key={shift} value={shift}>{shift}</option>)}
       </select>
-      <h2 aria-live="polite">{selected.shift} 노선 <span>{selected.routes.length}개</span></h2>
-      {selected.routes.length > 0 ? (
+      <div className="center-route-search">
+        <input type="search" className="premium-input" aria-label="노선명 검색" placeholder="노선명 검색"
+          value={query} onChange={(event) => setQuery(event.target.value)} />
+        <Link href={getCenterRouteUrl(code, 'all', 'all')}>정류장명으로 찾기</Link>
+      </div>
+      <h2 aria-live="polite">{selected.shift} 노선 <span>{routes.length}개</span></h2>
+      {routes.length > 0 ? (
         <ul>
-          {selected.routes.map(({ route, stopCount }) => (
+          {routes.map(({ route, stopCount }) => (
             <li key={route}>
               <Link className="center-route-link" href={getCenterRouteUrl(code, selected.shift, route)} prefetch={false}>
                 <span>{route}</span><strong>{stopCount}개 정류장</strong>
@@ -32,7 +40,7 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
             </li>
           ))}
         </ul>
-      ) : <p>이 근무조에는 등록된 노선이 없습니다.</p>}
+      ) : <p>{query ? '일치하는 노선이 없습니다.' : '이 근무조에는 등록된 노선이 없습니다.'}</p>}
     </section>
   );
 }

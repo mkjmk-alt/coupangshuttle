@@ -85,6 +85,9 @@ def main():
     print(f"--- Shuttle Data Auto Update Started ({started_at}) ---", flush=True)
 
     try:
+        branch = run_command(["git", "branch", "--show-current"]).stdout.strip()
+        if branch != "main":
+            raise UpdateError("자동 배포는 main 브랜치에서 실행해 주세요.")
         source_json = get_latest_shuttle_json()
         if not source_json:
             raise UpdateError(

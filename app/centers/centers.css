@@ -29,3 +29,6 @@
 .center-detail-actions a { display: inline-flex; align-items: center; min-height: 44px; }
 .center-detail-page .center-quality { padding-top: 4px; font-size: 0.9375rem; }
 .center-freshness .update-pill { margin: 0; }
+.center-route-search { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .8rem; }
+.center-route-search input { width: min(100%, 24rem); }
+.center-route-search a { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary-dark); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }

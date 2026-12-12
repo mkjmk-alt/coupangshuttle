@@ -108,17 +108,17 @@ h1 { margin: 0; color: var(--ink); font-size: clamp(25px, 6vw, 34px); line-heigh
 .stop-list { margin: 10px 0 0; padding: 0; list-style: none; background: rgba(255, 253, 250, .9); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
 .stop-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 9px; align-items: center; padding: 14px 12px; border-bottom: 1px solid #edf1ef; }
 .stop-list li:last-child { border-bottom: 0; }
-.stop-number { color: #a4b3bd; font-size: 11px; font-weight: 800; }
+.stop-number { color: var(--muted); font-size: 13px; font-weight: 800; }
 .stop-detail { min-width: 0; }
-.stop-detail strong, .stop-detail span, .stop-detail small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop-detail strong, .stop-detail span, .stop-detail small { display: block; overflow-wrap: anywhere; line-height: 1.5; }
 .stop-detail strong { color: var(--ink); font-size: 14px; }
-.stop-detail span { margin-top: 3px; color: var(--muted); font-size: 11px; }
-.stop-detail small { margin-top: 2px; color: #9b8a60; font-size: 10px; }
+.stop-detail span { margin-top: 3px; color: var(--muted); font-size: 13px; }
+.stop-detail small { margin-top: 2px; color: #735a30; font-size: 12px; }
 .stop-detail .compare-label { color: var(--blue-dark); font-weight: 800; }
 .stop-list time { color: var(--blue-dark); font-size: 13px; font-weight: 800; white-space: nowrap; }
 .distance { color: #4b8b76; font-size: 11px; white-space: nowrap; }
-.stop-actions { display: flex; gap: 0; }
-.stop-actions .icon-button { width: 27px; height: 27px; }
+.stop-actions { display: flex; align-items: center; gap: 4px; grid-column: 2 / -1; flex-wrap: wrap; }
+.stop-actions .icon-button { width: 44px; height: 44px; }
 .icon-button { display: grid; place-items: center; width: 35px; height: 35px; padding: 0; color: var(--blue-dark); background: transparent; border: 0; border-radius: 10px; }
 .icon-button:active, .bottom-nav button:active { background: var(--blue-soft); }
 .icon-button .icon { width: 19px; height: 19px; }

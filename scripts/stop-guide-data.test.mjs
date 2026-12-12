@@ -45,4 +45,8 @@ assert.equal(addressMatches[0].Name, '독산역 앞');
 
 assert.equal(filterGuideStops(selectedStops, '').length, 2);
 
+
+assert.equal(filterGuideStops(selectedStops, '가산 디지털단지 역1번').length, 1);
+assert.equal(filterGuideStops(selectedStops, '독산 서울1호선').length, 1);
+assert.equal(filterGuideStops(selectedStops, '금천구 주간조').length, 2);
 console.log('stop guide data tests passed');

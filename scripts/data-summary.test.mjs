@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { collectQualityWarnings, getDataFreshness, getStopCoordinates, summarizeCenter } from '../utils/dataSummary.ts';
+import { collectQualityWarnings, getDataFreshness, getStopCoordinates, getStopMapLinks, summarizeCenter } from '../utils/dataSummary.ts';
 import {
   formatCenterAddress,
   formatCenterName,
@@ -81,4 +81,16 @@ assert.deepEqual(Object.fromEntries(routeUrl.searchParams), {
   route: '안성 A+B ',
 });
 
+
+assert.equal(getStopCoordinates('1', '1'), null);
+assert.equal(getStopCoordinates('35.099897', '35.099897'), null);
+assert.equal(getStopCoordinates('37.54', '27.07'), null);
+assert.equal(collectQualityWarnings({
+  shifts: { 심야조: { 심야: [{ ...fixture.shifts.주간조.정상노선[0], Time: '10:2_' }] } },
+})[0].code, 'invalid-time');
+
+const corrected = getStopMapLinks({ Name: '수정 정류장', Latitude: '37.1', Longitude: '127.2', 'Kakao Map': 'https://map.kakao.com/link/map/old,35,126' });
+assert.ok(corrected.kakao.endsWith(',37.1,127.2'));
+assert.ok(corrected.naver.endsWith('/37.1,127.2'));
+assert.equal(getStopMapLinks({ Name: '도착', Latitude: '', Longitude: '' }), null);
 console.log('Data summary tests passed.');

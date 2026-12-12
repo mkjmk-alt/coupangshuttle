@@ -127,15 +127,16 @@ export function getGuideStops(
 }
 
 export function filterGuideStops(stops: GuideStop[], query: string): GuideStop[] {
-  const normalizedQuery = query.trim().toLocaleLowerCase('ko-KR');
+  const normalizedQuery = query.normalize('NFKC').trim().toLowerCase();
   if (!normalizedQuery) return stops;
+  const terms = normalizedQuery.split(/\s+/);
 
   return stops.filter((stop) => {
-    const searchableText = [stop.Name, stop.Address, stop.Remarks, stop.Info]
+    const searchableText = [stop.Name, stop.Address, stop.Remarks, stop.Info, stop.shift, stop.route]
       .filter(Boolean)
       .join(' ')
-      .toLocaleLowerCase('ko-KR');
+      .normalize('NFKC').toLowerCase().replace(/\s+/g, '');
 
-    return searchableText.includes(normalizedQuery);
+    return terms.every((term) => searchableText.includes(term));
   });
 }

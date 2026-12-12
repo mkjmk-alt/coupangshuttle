@@ -1,7 +1,10 @@
 'use client';
 
 import './route-flow.css';
-import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import RouteShortcuts, { type RouteChoice } from './RouteShortcuts';
+import { getStopMapLinks, parseTime } from '@/utils/dataSummary';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
 import {
   ALL_ROUTES,
@@ -20,14 +23,24 @@ const ROUTE_NOTICE =
 const CENTER_LOAD_ERROR =
   '선택한 센터의 정류장 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
 
-function getExternalMapLink(stop: GuideStop, key: 'Kakao Map' | 'Naver Map') {
-  const link = stop[key];
-  return typeof link === 'string' ? link : '';
+function getPhoto(stop: GuideStop) {
+  const url = stop['Image URL'];
+  return typeof url === 'string' && url.startsWith('https://coufc.coupang.com/api/file/') ? url : '';
+}
+
+function getReportUrl(stop: GuideStop) {
+  const params = new URLSearchParams({
+    center: stop.fcCode, shift: stop.shift, route: stop.route, order: String(stop.routeIndex), stop: stop.Name,
+  });
+  return `/contact?${params}#report`;
 }
 
 export default function StopGuide() {
   const [initialData, setInitialData] = useState<InitialShuttleData<GuideShuttleData> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [unknownCenter, setUnknownCenter] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [loadedCenters, setLoadedCenters] = useState<GuideShuttleData>({});
   const [failedCenter, setFailedCenter] = useState('');
   const [selectedFC, setSelectedFC] = useState('');
@@ -55,6 +68,7 @@ export default function StopGuide() {
         setInitialData(result);
         const params = new URLSearchParams(window.location.search);
         const requestedCenter = params.get('center') || '';
+        setUnknownCenter(Boolean(requestedCenter && !Object.hasOwn(result.data, requestedCenter)));
         if (requestedCenter && Object.hasOwn(result.data, requestedCenter)) {
           const filters = readStopGuideFilters(params);
           setSelectedFC(requestedCenter);
@@ -73,7 +87,7 @@ export default function StopGuide() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (!centerLoading) return;
@@ -124,8 +138,34 @@ export default function StopGuide() {
 
   const selectedCenterName = selectedFC ? data?.[selectedFC]?.center?.name || selectedFC : '';
 
-  const showFilters = filtersOpen || !selectedCenter ||
-    (selectedShift && selectedShift !== shiftOption) || (selectedRoute && selectedRoute !== routeOption);
+  const unavailable = Boolean(selectedCenter && (
+    (selectedShift && selectedShift !== shiftOption) || (selectedRoute && selectedRoute !== routeOption)
+  ));
+  const showFilters = filtersOpen || !selectedCenter || unavailable;
+
+  useEffect(() => {
+    if (!data || loading || unavailable || unknownCenter || (selectedFC && !selectedCenter)) return;
+    const url = new URL(window.location.href);
+    for (const key of ['center', 'shift', 'route']) url.searchParams.delete(key);
+    if (selectedFC) {
+      url.searchParams.set('center', selectedFC);
+      url.searchParams.set('shift', activeShift || 'all');
+      url.searchParams.set('route', activeRoute || 'all');
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [data, loading, unavailable, unknownCenter, selectedFC, selectedCenter, activeShift, activeRoute]);
+
+  function openRoute({ center, shift, route }: RouteChoice) {
+    setUnknownCenter(false);
+    setFailedCenter('');
+    setSelectedFC(center);
+    setSelectedShift(shift);
+    setSelectedRoute(route);
+    setSearchQuery('');
+    setSortMode('route');
+    setFiltersOpen(false);
+    document.querySelector('.stop-guide-hero')?.scrollIntoView({ block: 'start' });
+  }
 
   const handleCopyAddress = async (stop: GuideStop) => {
     const text = `${stop.Name}\n${stop.Address}`;
@@ -151,6 +191,15 @@ export default function StopGuide() {
     );
   }
 
+  if (!data) {
+    return <main className="stop-guide-page">
+      <h1>정류장 안내</h1>
+      <p role="alert" className="route-problem">센터 목록을 불러오지 못했습니다.
+        <button className="route-retry" onClick={() => { setLoading(true); setAttempt(attempt + 1); }}>다시 시도</button>
+      </p>
+    </main>;
+  }
+
   return (
     <main className="stop-guide-page">
       <header className="stop-guide-hero">
@@ -159,6 +208,8 @@ export default function StopGuide() {
       </header>
 
       <section className="premium-card stop-guide-card" aria-label="정류장 조회 조건">
+        {unknownCenter && <p className="route-problem" role="alert">공유받은 센터를 찾을 수 없습니다. 센터를 다시 선택해 주세요.</p>}
+        {unavailable && <p className="route-problem" role="alert">해당 근무조나 노선을 찾을 수 없습니다. 현재 운행 정보를 선택하고 ‘완료’를 눌러 주세요.</p>}
         {selectedCenter && (
           <div className="route-selection-summary">
             <div>
@@ -184,6 +235,7 @@ export default function StopGuide() {
               className="premium-input"
               value={selectedFC}
               onChange={(event) => {
+                setUnknownCenter(false);
                 setFiltersOpen(true);
                 setSelectedFC(event.target.value);
                 setSelectedShift('');
@@ -204,6 +256,7 @@ export default function StopGuide() {
               value={shiftOption}
               disabled={!selectedCenter}
               onChange={(event) => {
+                setSearchQuery('');
                 setSelectedShift(event.target.value);
                 setSelectedRoute('');
               }}
@@ -233,28 +286,48 @@ export default function StopGuide() {
         {(centerLoading || centerLoadError) && (
           <div className={`stop-guide-status ${centerLoadError ? 'is-error' : ''}`} role="status">
             {centerLoadError || '선택한 센터의 정류장 정보를 불러오고 있습니다.'}
+            {centerLoadError && <button className="route-retry" onClick={() => setFailedCenter('')}>다시 시도</button>}
           </div>
         )}
 
+        <RouteShortcuts centers={data}
+          current={selectedCenter && !unavailable && activeShift && activeRoute
+            ? { center: selectedFC, shift: activeShift, route: activeRoute } : undefined}
+          onSelect={openRoute}
+        />
       </section>
 
       <section className="premium-card stop-guide-results" aria-labelledby="guide-list-title">
         <div className="stop-guide-results-heading">
-          <h2 id="guide-list-title">정류장 시간표</h2>
-          {selectedCenter && (
-            <span className="stop-guide-count">{visibleStops.length}개 정류장</span>
+          <h2 id="guide-list-title">
+            정류장 시간표
+            {selectedCenter && !unavailable && <span aria-live="polite"> {visibleStops.length}개</span>}
+          </h2>
+          {selectedCenter && !unavailable && (
+            <div className="route-scope">
+              {activeShift || activeRoute ? (
+                <button type="button" onClick={() => {
+                  setSelectedShift(ALL_SHIFTS);
+                  setSelectedRoute(ALL_ROUTES);
+                  setFiltersOpen(false);
+                  requestAnimationFrame(() => searchInput.current?.focus());
+                }}>이 센터 전체에서 찾기</button>
+              ) : <span>센터 전체 검색 중</span>}
+            </div>
           )}
         </div>
-        {!showResults ? null : selectedStops.length > 0 ? (
+        {!showResults || unavailable ? null : selectedStops.length > 0 ? (
           <>
             <div className="stop-guide-tools">
               <label className="stop-guide-search">
                 <span className="sr-only">정류장 검색</span>
                 <input
                   className="premium-input"
+                  type="search"
+                  ref={searchInput}
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="정류장명·주소로 검색"
+                  placeholder="정류장·주소·노선 검색"
                 />
               </label>
               <label className="stop-guide-sort">
@@ -270,8 +343,8 @@ export default function StopGuide() {
               <ol className="stop-guide-list">
                 {visibleStops.map((stop) => {
                   const stopId = `${stop.fcCode}-${stop.shift}-${stop.route}-${stop.routeIndex}`;
-                  const kakaoLink = getExternalMapLink(stop, 'Kakao Map');
-                  const naverLink = getExternalMapLink(stop, 'Naver Map');
+                  const maps = getStopMapLinks(stop);
+                  const photo = getPhoto(stop);
                   const note = stop.Remarks || stop.Info;
 
                   return (
@@ -279,22 +352,28 @@ export default function StopGuide() {
                       <div className="stop-guide-order" aria-label={`${stop.routeIndex}번째 정류장`}>
                         {String(stop.routeIndex).padStart(2, '0')}
                       </div>
-                      <span className="stop-guide-time">{stop.Time}</span>
+                      <span className="stop-guide-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
                       <div className="stop-guide-item-body">
                         <h3>{stop.Name}</h3>
                         {(!activeRoute || !activeShift) && <div className="stop-guide-item-meta">
-                          <span className="stop-guide-route">{stop.route}</span>
-                          <span className="stop-guide-shift">{stop.shift}</span>
+                          <button type="button" className="stop-open-route" onClick={() =>
+                            openRoute({ center: stop.fcCode, shift: stop.shift, route: stop.route })
+                          }>{stop.shift} · {stop.route} 시간표 보기</button>
                         </div>}
                         <p>{stop.Address || '주소 정보가 없습니다.'}</p>
+                        {!maps && <p>위치 확인 필요</p>}
                         {note && <div className="stop-guide-note">{note}</div>}
                       </div>
                       <div className="stop-guide-item-actions">
-                        <button type="button" onClick={() => handleCopyAddress(stop)}>
+                        {stop.Address && <button type="button" onClick={() => handleCopyAddress(stop)}>
                           {copiedStopId === stopId ? '복사됨' : '주소 복사'}
-                        </button>
-                        {kakaoLink && <a href={kakaoLink} target="_blank" rel="noopener noreferrer">카카오맵</a>}
-                        {!kakaoLink && naverLink && <a href={naverLink} target="_blank" rel="noopener noreferrer">지도 보기</a>}
+                        </button>}
+                        {maps && <>
+                          <a href={maps.kakao} target="_blank" rel="noopener noreferrer">카카오맵</a>
+                          <a href={maps.naver} target="_blank" rel="noopener noreferrer">네이버지도</a>
+                        </>}
+                        {photo && <a href={photo} target="_blank" rel="noopener noreferrer">정류장 사진</a>}
+                        <Link href={getReportUrl(stop)} prefetch={false}>오류 제보</Link>
                       </div>
                     </li>
                   );

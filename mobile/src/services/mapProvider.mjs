@@ -17,10 +17,16 @@ export function parseCoordinates(latitude, longitude) {
   return lat === null || lng === null ? null : { latitude: lat, longitude: lng };
 }
 
+export function shuttleCoordinates(latitude, longitude) {
+  const point = parseCoordinates(latitude, longitude);
+  if (!point || point.latitude < 33 || point.latitude > 39 || point.longitude < 124 || point.longitude > 132) return null;
+  return point;
+}
+
 /** @template {{ Latitude?: unknown, Longitude?: unknown }} T @param {T[]} stops */
-export function locateStops(stops) {
+export function locateStops(stops, parse = parseCoordinates) {
   return stops.flatMap((stop) => {
-    const coordinates = parseCoordinates(stop.Latitude, stop.Longitude);
+    const coordinates = parse(stop.Latitude, stop.Longitude);
     return coordinates ? [{ stop, lat: coordinates.latitude, lng: coordinates.longitude }] : [];
   });
 }

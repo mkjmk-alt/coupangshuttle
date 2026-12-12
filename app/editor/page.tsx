@@ -3,6 +3,8 @@
 import { ClipboardEvent, FormEvent, useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
+import { getStopCoordinates, getStopMapLinks, parseTime } from '@/utils/dataSummary';
 
 // Dynamically import Map component to avoid SSR issues
 const MapPreview = dynamic(() => import('@/components/MapPreview'), { 
@@ -154,6 +156,22 @@ type SkipStorageStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 const SKIPPED_ERRORS_STORAGE_KEY = 'shuttle_editor_skipped_errors_v1';
 
+function replaceRoute(data: ShuttleData, fc: string, shift: string, route: string, stops: Stop[]): ShuttleData {
+  const card = data[fc];
+  return {
+    ...data,
+    [fc]: {
+      ...card,
+      shifts: { ...card.shifts, [shift]: { ...card.shifts[shift], [route]: stops } },
+    },
+  };
+}
+
+function refreshLinks(stop: Stop) {
+  const links = getStopMapLinks(stop);
+  return { ...stop, 'Kakao Map': links?.kakao ?? '', 'Naver Map': links?.naver ?? '' };
+}
+
 function calculateDistance(lat1: string, lon1: string, lat2: string, lon2: string): number {
   const earthRadiusKm = 6371;
   const dLat = (parseFloat(lat2) - parseFloat(lat1)) * Math.PI / 180;
@@ -167,6 +185,9 @@ function calculateDistance(lat1: string, lon1: string, lat2: string, lon2: strin
 }
 
 function getSpeedInfo(stop1: Stop, stop2: Stop) {
+  if (!getStopCoordinates(stop1.Latitude, stop1.Longitude) ||
+      !getStopCoordinates(stop2.Latitude, stop2.Longitude) ||
+      parseTime(stop1.Time) === null || parseTime(stop2.Time) === null) return null;
   const dist = calculateDistance(stop1.Latitude, stop1.Longitude, stop2.Latitude, stop2.Longitude);
   const firstTime = stop1.Time.split(':').map(Number);
   const secondTime = stop2.Time.split(':').map(Number);
@@ -224,6 +245,7 @@ function collectRouteErrors(
           if (index === 0) return;
 
           const info = getSpeedInfo(stops[index - 1], stop);
+          if (!info) return;
           const isSpeed = info.speed > speedThreshold && info.speed <= 900;
           const isTime = info.speed > 900;
           const isShortDistance = info.dist > 0 && info.dist <= (distThreshold / 1000);
@@ -250,7 +272,7 @@ function collectRouteErrors(
 
 async function verifyEditorKey(editorKey: string): Promise<boolean> {
   try {
-    const response = await fetch('/api/save-data/', {
+    const response = await fetch('/api/save-data', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -258,7 +280,7 @@ async function verifyEditorKey(editorKey: string): Promise<boolean> {
       },
       body: JSON.stringify({ type: 'verify' }),
     });
-    return response.ok;
+    return response.ok && (await response.json()).success === true;
   } catch {
     return false;
   }
@@ -613,6 +635,7 @@ function EditorContent() {
   const [persistedData, setPersistedData] = useState<ShuttleData | null>(null);
   const [baseData, setBaseData] = useState<ShuttleData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [selectedFC, setSelectedFC] = useState<string>('');
   const [selectedShift, setSelectedShift] = useState<string>('');
   const [selectedRoute, setSelectedRoute] = useState<string>('');
@@ -644,6 +667,7 @@ function EditorContent() {
   const router = useRouter();
 
   useEffect(() => {
+    if (authStatus !== 'authenticated') return;
     const loadPublicStatus = async () => {
       try {
         const [metadataResponse, changeLogResponse] = await Promise.all([
@@ -663,7 +687,7 @@ function EditorContent() {
     };
 
     void loadPublicStatus();
-  }, []);
+  }, [authStatus]);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' || !editorKey) return;
@@ -710,7 +734,13 @@ function EditorContent() {
 
   useEffect(() => {
     const restoreSession = async () => {
-      const storedKey = sessionStorage.getItem('shuttle_editor_key') ?? '';
+      let storedKey = '';
+      try {
+        storedKey = sessionStorage.getItem('shuttle_editor_key') ?? '';
+      } catch {
+        setAuthStatus('locked');
+        return;
+      }
       if (!storedKey) {
         setAuthStatus('locked');
         return;
@@ -731,29 +761,34 @@ function EditorContent() {
   useEffect(() => {
     if (authStatus !== 'authenticated') return;
 
+    if (data) return;
+    const controller = new AbortController();
     const loadData = async () => {
       setLoading(true);
       try {
         const [resCurrent, resBase] = await Promise.all([
-          fetch('/data/shuttle_data.json'),
-          fetch('/data/shuttle_base.json'),
+          fetch('/data/shuttle_data.json', { signal: controller.signal, cache: 'no-cache' }),
+          fetch('/data/shuttle_base.json', { signal: controller.signal, cache: 'no-cache' }),
         ]);
 
+        if (!resCurrent.ok || !resBase.ok) throw new Error('Shuttle data unavailable');
         const jsonCurrent = await resCurrent.json();
         const jsonBase = await resBase.json();
 
+        if (controller.signal.aborted) return;
         setData(jsonCurrent);
-        setPersistedData(structuredClone(jsonCurrent));
+        setPersistedData(jsonCurrent);
         setBaseData(jsonBase);
       } catch (err) {
-        console.error('Error loading shuttle data:', err);
+        if (!controller.signal.aborted) console.error('Error loading shuttle data:', err);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     void loadData();
-  }, [authStatus]);
+    return () => controller.abort();
+  }, [authStatus, loadAttempt, data]);
 
 
   const fcList = useMemo(() => {
@@ -788,7 +823,7 @@ function EditorContent() {
 
   const currentStops = useMemo(() => {
     if (!data || !selectedFC || !selectedShift || !selectedRoute) return [];
-    return data[selectedFC].shifts[selectedShift][selectedRoute] || [];
+    return data[selectedFC]?.shifts?.[selectedShift]?.[selectedRoute] || [];
   }, [data, selectedFC, selectedShift, selectedRoute]);
 
   const allRouteErrors = useMemo(
@@ -907,18 +942,19 @@ function EditorContent() {
     return results.slice(0, 20);
   }, [data, routeSearch]);
 
+  const updateCurrentRoute = (stops: Stop[]) => {
+    setData(current => current ? replaceRoute(current, selectedFC, selectedShift, selectedRoute, stops) : current);
+  };
+
   const handleStopChange = (index: number, field: keyof Stop, value: string | number) => {
     if (!data || !selectedFC || !selectedShift || !selectedRoute) return;
 
-    const newData = JSON.parse(JSON.stringify(data));
-    const stops = newData[selectedFC].shifts[selectedShift][selectedRoute];
+    const stops = [...currentStops];
     
-    stops[index] = {
-      ...stops[index],
-      [field]: value
-    };
+    const changed = { ...stops[index], [field]: value };
+    stops[index] = field === 'Name' || field === 'Latitude' || field === 'Longitude' ? refreshLinks(changed) : changed;
 
-    setData(newData);
+    updateCurrentRoute(stops);
   };
 
   const handleCoordinatePaste = (event: ClipboardEvent<HTMLInputElement>, index: number) => {
@@ -949,19 +985,18 @@ function EditorContent() {
 
     event.preventDefault();
 
-    const newData = JSON.parse(JSON.stringify(data));
-    const stops = newData[selectedFC].shifts[selectedShift][selectedRoute];
+    const stops = [...currentStops];
     const selectedStop = stops[index];
     const formattedLatitude = String(latitude);
     const formattedLongitude = String(longitude);
 
-    stops[index] = {
+    stops[index] = refreshLinks({
       ...selectedStop,
       Latitude: formattedLatitude,
       Longitude: formattedLongitude,
-    };
+    });
 
-    setData(newData);
+    updateCurrentRoute(stops);
     setHighlightedStopIndex(index);
     setMessage({
       type: 'success',
@@ -981,17 +1016,16 @@ function EditorContent() {
       return;
     }
 
-    const newData = JSON.parse(JSON.stringify(data));
-    const stops = newData[selectedFC].shifts[selectedShift][selectedRoute];
+    const stops = [...currentStops];
     const selectedStop = stops[highlightedStopIndex];
 
-    stops[highlightedStopIndex] = {
+    stops[highlightedStopIndex] = refreshLinks({
       ...selectedStop,
       Latitude: latitude,
       Longitude: longitude,
-    };
+    });
 
-    setData(newData);
+    updateCurrentRoute(stops);
     setMessage({
       type: 'success',
       text: `'${selectedStop.Name}' 정류장에 위도 ${latitude}, 경도 ${longitude}를 적용했습니다. 저장 전까지는 운영 데이터에 반영되지 않습니다.`,
@@ -1147,18 +1181,15 @@ function EditorContent() {
 
     if (!confirm(`'${selectedRoute}' 노선을 처음 데이터 상태로 되돌리시겠습니까?\n현재 수정중인 내용은 사라집니다.`)) return;
 
-    const newData = JSON.parse(JSON.stringify(data));
-    newData[selectedFC].shifts[selectedShift][selectedRoute] = JSON.parse(JSON.stringify(baseStops));
-    
-    setData(newData);
+    updateCurrentRoute(baseStops);
+    setHighlightedStopIndex(null);
     setMessage({ type: 'success', text: '기본 데이터로 롤백되었습니다.' });
   };
 
   const handleAddStop = () => {
     if (!data || !selectedFC || !selectedShift || !selectedRoute) return;
 
-    const newData = JSON.parse(JSON.stringify(data));
-    const stops = newData[selectedFC].shifts[selectedShift][selectedRoute];
+    const stops = [...currentStops];
     
     const lastStop = stops[stops.length - 1];
     const newStop: Stop = {
@@ -1170,26 +1201,20 @@ function EditorContent() {
       Time: lastStop ? lastStop.Time : '00:00',
       Name: '신규 정류장',
       Address: '주소 입력',
-      Latitude: lastStop ? lastStop.Latitude : '37.5',
-      Longitude: lastStop ? lastStop.Longitude : '127.0',
+      Latitude: '',
+      Longitude: '',
     };
 
     stops.push(newStop);
-    setData(newData);
+    updateCurrentRoute(stops);
     setHighlightedStopIndex(stops.length - 1);
   };
 
   const handleRemoveStop = (index: number) => {
     if (!data || !selectedFC || !selectedShift || !selectedRoute) return;
 
-    const newData = JSON.parse(JSON.stringify(data));
-    newData[selectedFC].shifts[selectedShift][selectedRoute].splice(index, 1);
-    
-    newData[selectedFC].shifts[selectedShift][selectedRoute].forEach((stop: Stop, idx: number) => {
-        stop.Order = idx + 1;
-    });
-
-    setData(newData);
+    const remaining = currentStops.filter((_, position) => position !== index);
+    updateCurrentRoute(remaining.map((stop, idx) => ({ ...stop, Order: idx + 1 })));
     setHighlightedStopIndex(null);
   };
 
@@ -1204,7 +1229,11 @@ function EditorContent() {
     setAuthStatus('checking');
     setAuthError('');
     if (await verifyEditorKey(candidate)) {
-      sessionStorage.setItem('shuttle_editor_key', candidate);
+      try {
+        sessionStorage.setItem('shuttle_editor_key', candidate);
+      } catch {
+        // Storage can be unavailable. Keep the authenticated key in memory for this page.
+      }
       setEditorKey(candidate);
       setKeyInput('');
       setAuthStatus('authenticated');
@@ -1216,7 +1245,16 @@ function EditorContent() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem('shuttle_editor_key');
+    try {
+      sessionStorage.removeItem('shuttle_editor_key');
+    } catch {
+      // In-memory session only.
+    }
+    setSelectedFC('');
+    setSelectedShift('');
+    setSelectedRoute('');
+    setHighlightedStopIndex(null);
+    setMessage(null);
     setEditorKey('');
     setData(null);
     setPersistedData(null);
@@ -1233,20 +1271,21 @@ function EditorContent() {
     setAuthStatus('locked');
   };
 
-  const collectRoutePatches = (): RoutePatch[] => {
+  const patches = useMemo((): RoutePatch[] => {
     if (!data || !persistedData) return [];
 
     const patches: RoutePatch[] = [];
     for (const [fc, fcData] of Object.entries(data)) {
+      if (fcData === persistedData[fc]) continue;
       for (const [shift, routes] of Object.entries(fcData.shifts ?? {})) {
         for (const [route, stops] of Object.entries(routes)) {
           const persistedStops = persistedData[fc]?.shifts?.[shift]?.[route];
-          if (JSON.stringify(stops) !== JSON.stringify(persistedStops)) {
+          if (stops !== persistedStops && JSON.stringify(stops) !== JSON.stringify(persistedStops)) {
             patches.push({
               fc,
               shift,
               route,
-              previousStops: structuredClone(persistedStops ?? []),
+              previousStops: persistedStops ?? [],
               stops,
             });
           }
@@ -1254,19 +1293,41 @@ function EditorContent() {
       }
     }
     return patches;
-  };
+  }, [data, persistedData]);
+
+  const unsaved = patches.length > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warnBeforeExit = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    const warnBeforeNavigation = (event: MouseEvent) => {
+      const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[href]');
+      if (!link || link.target === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!confirm('저장하지 않은 변경 사항이 있습니다. 페이지를 나갈까요?')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('beforeunload', warnBeforeExit);
+    document.addEventListener('click', warnBeforeNavigation, true);
+    return () => {
+      window.removeEventListener('beforeunload', warnBeforeExit);
+      document.removeEventListener('click', warnBeforeNavigation, true);
+    };
+  }, [unsaved]);
 
   const splitPatchBatches = (patches: RoutePatch[]): RoutePatch[][] => {
     const maxBatchBytes = 512 * 1024;
+    const size = (items: RoutePatch[]) => new TextEncoder().encode(JSON.stringify({ type: 'manual', changes: items })).length;
     const batches: RoutePatch[][] = [];
     let batch: RoutePatch[] = [];
 
     for (const patch of patches) {
+      if (size([patch]) > maxBatchBytes) throw new Error(`'${patch.route}' 노선 변경분이 너무 큽니다.`);
       const candidate = [...batch, patch];
-      if (new TextEncoder().encode(JSON.stringify({ type: 'manual', changes: candidate })).length > maxBatchBytes) {
-        if (batch.length === 0) {
-          throw new Error(`'${patch.route}' 노선 변경분이 너무 큽니다.`);
-        }
+      if (candidate.length > 100 || size(candidate) > maxBatchBytes) {
         batches.push(batch);
         batch = [patch];
       } else {
@@ -1298,8 +1359,10 @@ function EditorContent() {
     }
 
     if (response.status === 401) {
-      handleLogout();
-      throw new Error('인증이 만료되었습니다. 관리자 키를 다시 입력해주세요.');
+      setEditorKey('');
+      setAuthError('인증이 만료되었습니다. 다시 로그인하면 수정 중인 내용을 이어서 저장할 수 있습니다.');
+      setAuthStatus('locked');
+      throw new Error('다시 로그인한 후 저장해 주세요.');
     }
     if (!response.ok || !result.success) {
       throw new Error(result.message || `요청 실패 (HTTP ${response.status})`);
@@ -1310,29 +1373,40 @@ function EditorContent() {
   const handleSave = async () => {
     setSaving(true);
     setMessage(null);
+    let accepted = 0;
     try {
-      const patches = collectRoutePatches();
       if (patches.length === 0) {
         setMessage({ type: 'success', text: '저장할 변경 사항이 없습니다.' });
         return;
       }
 
+      for (const patch of patches) {
+        for (const stop of patch.stops) {
+          if (parseTime(stop.Time) === null) throw new Error(`${patch.route} ${stop.Order}번 정류장의 시각을 확인해 주세요.`);
+          const before = patch.previousStops[stop.Order - 1];
+          const moved = stop.Latitude !== before?.Latitude || stop.Longitude !== before?.Longitude;
+          if (moved && (stop.Latitude || stop.Longitude) && !getStopCoordinates(stop.Latitude, stop.Longitude)) {
+            throw new Error(`${patch.route} ${stop.Order}번 정류장의 위도와 경도를 확인해 주세요.`);
+          }
+        }
+      }
       const batches = splitPatchBatches(patches);
       let latestMetadata: ShuttleMetadata | undefined;
       let queued = false;
-      let latestMessage = '';
       const newChangeLogEntries: ChangeLogEntry[] = [];
       for (const changes of batches) {
         const result = await postEditorRequest({ type: 'manual', changes });
+        accepted += changes.length;
+        setPersistedData(current => current && changes.reduce(
+          (next, patch) => replaceRoute(next, patch.fc, patch.shift, patch.route, patch.stops), current,
+        ));
         queued = queued || result.queued === true;
-        latestMessage = result.message || latestMessage;
         latestMetadata = result.metadata ?? latestMetadata;
         if (result.changeLogEntry) {
           newChangeLogEntries.unshift(result.changeLogEntry);
         }
       }
 
-      setPersistedData(structuredClone(data));
       if (latestMetadata) setMetadata(normalizeMetadata(latestMetadata));
       if (newChangeLogEntries.length > 0) {
         setChangeLogEntries((current) =>
@@ -1342,13 +1416,14 @@ function EditorContent() {
       setMessage({
         type: 'success',
         text: queued
-          ? `${latestMessage || '저장 요청을 접수했습니다.'} 보통 1~3분 정도 걸립니다.`
+          ? `${accepted}개 노선의 저장 요청을 접수했습니다. 배포가 끝나면 지도에 반영됩니다.`
           : `${patches.length}개 노선 저장 완료! 지도에 곧 반영됩니다.`,
       });
     } catch (err: unknown) {
       console.error('Save failed:', err);
       const errorMessage = err instanceof Error ? err.message : '네트워크 오류';
-      setMessage({ type: 'error', text: `오류: ${errorMessage}` });
+      const progress = accepted ? `${accepted}개 노선 접수 완료. 나머지 변경 사항을 다시 저장해 주세요. ` : '';
+      setMessage({ type: 'error', text: progress + errorMessage });
     } finally {
       setSaving(false);
     }
@@ -1369,15 +1444,19 @@ function EditorContent() {
       selectedShift,
       selectedRoute,
       stop.Order,
-      `"${stop.Name}"`, // Wrap in quotes to handle commas in names
+      stop.Name,
       stop.Time,
       stop.Latitude,
       stop.Longitude,
-      `"${stop.Address}"`
+      stop.Address
     ]);
 
     // CSV Content generation
-    const csvContent = [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
+    const escapeField = (value: string | number) => {
+      const text = String(value).replace(/"/g, '""');
+      return `"${/^[=+@-]/.test(text) ? "'" : ''}${text}"`;
+    };
+    const csvContent = [headers.join(','), ...rows.map(row => row.map(escapeField).join(','))].join('\r\n');
     
     // Add UTF-8 BOM for Excel Korean support
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1389,6 +1468,7 @@ function EditorContent() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (authStatus === 'checking') {
@@ -1440,8 +1520,6 @@ function EditorContent() {
             </button>
           </form>
         </div>
-        <UpdateStatusCards metadata={metadata} />
-        <ChangeLogPanel entries={changeLogEntries} />
       </div>
     );
   }
@@ -1450,9 +1528,16 @@ function EditorContent() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-slate-500 font-bold tracking-tight">전체 정류장 데이터 로딩 중 (Large JSON)...</p>
+        <p className="text-slate-500 font-bold tracking-tight">정류장 데이터를 불러오는 중입니다.</p>
       </div>
     );
+  }
+
+  if (!data) {
+    return <div className="p-8 text-center" role="alert">
+      정류장 데이터를 불러오지 못했습니다.
+      <button className="ml-3 p-3 font-bold" onClick={() => setLoadAttempt(loadAttempt + 1)}>다시 시도</button>
+    </div>;
   }
 
   return (
@@ -1462,10 +1547,10 @@ function EditorContent() {
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white text-xl">🚀</div>
           <div>
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">Shuttle Data Master</h1>
+            <h1 className="text-xl font-black text-slate-900 tracking-tight">셔틀 데이터 관리</h1>
             <div className="flex items-center gap-2 mt-0.5">
-                <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">Route Integrity & Optimization</p>
-                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-500 text-[9px] font-black rounded-full uppercase tracking-tighter">Editor Active</span>
+                <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">저장 대기 {patches.length}개 노선</p>
+                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-500 text-[9px] font-black rounded-full uppercase tracking-tighter">로그인됨</span>
             </div>
           </div>
         </div>
@@ -1482,27 +1567,27 @@ function EditorContent() {
                 className="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-600 font-black text-[11px] rounded-xl hover:bg-emerald-100 transition-all uppercase tracking-wider disabled:opacity-30"
             >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                Export CSV
+                CSV 내려받기
             </button>
             <button 
-                onClick={() => router.push('/')}
+                onClick={() => { if (!unsaved || confirm('저장하지 않은 내용을 버리고 지도로 이동할까요?')) router.push('/'); }}
                 className="px-5 py-2.5 bg-slate-50 text-slate-500 font-black text-[11px] rounded-xl hover:bg-slate-100 transition-all uppercase font-sans"
             >
-                Map View
+                지도 보기
             </button>
             <button 
                 onClick={handleSave}
                 disabled={saving}
                 className={`flex items-center gap-2 px-6 py-2.5 text-white rounded-xl text-[11px] font-black transition-all shadow-lg uppercase tracking-widest ${saving ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-slate-900 shadow-indigo-100'}`}
             >
-                {saving ? 'Syncing...' : 'Deploy Changes'}
+                {saving ? '저장 요청 중…' : '변경 사항 저장'}
             </button>
             <button
-                onClick={handleLogout}
+                onClick={() => { if (!unsaved || confirm('저장하지 않은 내용을 버리고 로그아웃할까요?')) handleLogout(); }}
                 disabled={saving}
                 className="px-4 py-2.5 bg-red-50 text-red-500 font-black text-[11px] rounded-xl hover:bg-red-100 transition-all uppercase disabled:opacity-30"
             >
-                Logout
+                로그아웃
             </button>
         </div>
       </header>
@@ -1975,6 +2060,8 @@ function EditorContent() {
                           
                           return (
                             <div key={idx} className="space-y-4">
+                                {parseTime(stop.Time) === null && <p className="font-bold text-red-700">운행 시각 확인 필요</p>}
+                                {!getStopCoordinates(stop.Latitude, stop.Longitude) && <p className="font-bold text-amber-800">지도 좌표 확인 필요</p>}
                                 {speedStatus && (
                                     <div className="flex items-center justify-center gap-6 py-2 px-10">
                                         <div className="flex-1 h-px bg-slate-100"></div>
@@ -2187,9 +2274,10 @@ function EditorContent() {
                             {currentStops.filter(s => s['Image URL']).map((s, i) => (
                                 <div key={i} className="bg-white p-4 rounded-[2rem] border border-slate-100 shadow-sm space-y-4 group">
                                     <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
-                                        <img 
-                                            src={s['Image URL']} 
-                                            alt={s.Name} 
+                                        <Image
+                                            fill
+                                            src={s['Image URL']!}
+                                            alt={s.Name}
                                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                                             loading="lazy"
                                         />
@@ -2209,9 +2297,11 @@ function EditorContent() {
                         </div>
                     ) : (
                         <div className="flex items-center justify-center min-h-[400px]">
-                            <img 
-                                src={selectedImage} 
-                                alt="Stop Detail" 
+                            <Image
+                                src={selectedImage}
+                                width={1280}
+                                height={960}
+                                alt="정류장 상세 사진"
                                 className="max-w-full h-auto rounded-[2rem] shadow-2xl border-4 border-white"
                             />
                         </div>

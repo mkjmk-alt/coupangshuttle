@@ -118,7 +118,7 @@
 .stop-guide-page .stop-guide-results { margin-top: 1rem; }
 .stop-guide-page .stop-guide-results-heading { display: flex; padding: 1rem 1.2rem; align-items: center; }
 .stop-guide-results-heading h2#guide-list-title { margin: 0; font-size: 1.25rem; }
-.stop-guide-results-heading .stop-guide-count { margin: 0; }
+.stop-guide-results-heading h2 span { font-size: .94rem; color: var(--mint-dark); white-space: nowrap; }
 .stop-guide-page .stop-guide-tools { flex-direction: row; align-items: center; padding: .85rem 1.2rem 0; gap: .5rem; }
 .stop-guide-tools .stop-guide-search { min-width: 0; }
 .stop-guide-tools .stop-guide-sort { flex: 0 0 8rem; }
@@ -142,4 +142,72 @@
   .stop-guide-page .stop-guide-item-actions { grid-column: 3; justify-content: flex-start; }
   .stop-guide-page .stop-guide-results-heading, .stop-guide-page .stop-guide-tools { padding-inline: .85rem; }
   .stop-guide-tools .stop-guide-sort { flex-basis: 7.4rem; }
+}
+
+.route-shortcuts { margin-top: .75rem; }
+.route-shortcut-actions, .route-scope {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.route-shortcuts button, .route-scope button, .route-retry, .route-focus, .map-reset, .stop-open-route {
+  color: var(--primary-dark);
+  min-height: 44px;
+  padding: .45rem .7rem;
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: .65rem;
+  background: var(--blue-soft);
+}
+.route-shortcuts button[aria-pressed="true"], .route-shortcuts button[aria-expanded="true"] {
+  background: var(--primary-dark);
+  color: white;
+}
+.route-shortcuts p, .route-scope span, .route-position-note {
+  font-size: .88rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.route-shortcuts p { margin-top: .45rem; }
+.route-shortcuts ul { list-style: none; margin: .5rem 0 0; padding: 0; }
+.route-shortcuts li { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.route-shortcuts li button { background: transparent; text-align: left; overflow-wrap: anywhere; }
+.route-shortcuts li button:first-child { flex: 1; }
+.route-shortcuts li button:last-child, .route-shortcuts button:disabled { color: var(--muted); }
+.route-shortcuts button:disabled { cursor: default; }
+.route-shortcuts button:not(:disabled):hover, .route-scope button:hover,
+.route-focus:hover, .stop-open-route:hover { text-decoration: underline; text-underline-offset: 3px; }
+.stop-guide-page .stop-guide-results-heading { flex-wrap: wrap; gap: .2rem .6rem; padding-block: .65rem; }
+.route-scope button, .route-focus, .stop-open-route { padding-inline: .1rem; background: transparent; }
+.route-retry { margin-inline-start: .5rem; }
+.route-problem { color: #8e4215; font-size: .94rem; line-height: 1.6; padding-block: .7rem; }
+.route-map .route-position-note { padding: .6rem 1rem; }
+.route-timetable-list li.is-focused { background: var(--blue-soft); }
+.route-map-canvas .map-reset {
+  position: absolute;
+  z-index: 5;
+  right: .65rem;
+  bottom: 1.6rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px #0002;
+}
+.route-map-canvas .map-pin { pointer-events: auto; cursor: pointer; }
+.route-map-canvas .pin-bubble { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.route-map-canvas .map-pin[aria-pressed="true"] .pin-marker { outline: 3px solid white; }
+.route-map-canvas .map-pin[aria-pressed="true"] .pin-bubble { background: var(--ink); color: white; }
+.route-map-canvas .map-pin:focus-visible { outline: 3px solid var(--primary-dark); }
+.route-map-canvas .route-no-stops { display: grid; place-content: center; height: 100%; text-align: center; }
+.route-timetable-list h3, .stop-guide-page .stop-guide-item-body h3, .route-selection-summary > div { overflow-wrap: anywhere; }
+.stop-guide-page .stop-guide-item-actions { max-width: 13rem; }
+.stop-guide-page .stop-guide-item-actions a, .stop-guide-page .stop-guide-item-actions button { justify-content: center; }
+.stop-guide-page .stop-guide-tools input { width: 100%; }
+@media (max-width: 700px) {
+  .stop-guide-page .stop-guide-item-actions { grid-column: 1 / -1; max-width: none; }
+  .stop-guide-page .stop-guide-item-actions > * { flex: 1 0 auto; padding-inline: .45rem; }
+  .stop-guide-page .stop-guide-item-actions a[href^="/contact"] { flex-grow: 0; margin-left: auto; font-weight: 550; border-color: transparent; color: var(--muted); }
+
+  .route-shortcuts button { padding-inline: .56rem; }
 }

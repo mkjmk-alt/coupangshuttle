@@ -7,7 +7,7 @@ import { DataRepository, LatestRequestTracker } from './services/dataRepository.
 import { copyText, getCurrentLocation, openDirections, openExternal, shareContent } from './services/device';
 import { deviceStorage } from './services/storage';
 import { formatDistance, sortStopsByDistance } from './services/nearbyStops';
-import { chooseMapProvider, createKakaoMapsLoader, locateStops, parseCoordinates } from './services/mapProvider.mjs';
+import { chooseMapProvider, createKakaoMapsLoader, locateStops, shuttleCoordinates } from './services/mapProvider.mjs';
 import { buildWebUrl } from './services/shuttleLinks.mjs';
 
 const DATA_BASE_URL = import.meta.env.VITE_DATA_BASE_URL || 'https://coupangshuttle.pages.dev';
@@ -44,7 +44,7 @@ function centerName(card: CenterCard | undefined, code: string) {
 }
 
 function centerPoint(card: CenterCard | undefined): MapPoint {
-  const coordinates = parseCoordinates(card?.center?.lat, card?.center?.lng);
+  const coordinates = shuttleCoordinates(card?.center?.lat, card?.center?.lng);
   return coordinates ? { lat: coordinates.latitude, lng: coordinates.longitude } : { lat: 36.5, lng: 127.5 };
 }
 
@@ -55,7 +55,13 @@ function flattenStops(card: CenterCard | null, shift: string, route: string) {
     if (shift && shiftName !== shift) return;
     Object.entries(routes).forEach(([routeName, routeStops]) => {
       if (route && routeName !== route) return;
-      routeStops.forEach((stop) => stops.push({ ...stop }));
+      routeStops.forEach((stop, index) => stops.push({
+        ...stop,
+        Shift: shiftName,
+        'Route Name': routeName,
+        Order: index + 1,
+        Time: /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(stop.Time) ? stop.Time : '',
+      }));
     });
   });
   return stops;
@@ -189,7 +195,7 @@ function KakaoMapView({ points, center }: { points: MappedStop[]; center: MapPoi
 }
 
 function ShuttleMap({ stops, center }: { stops: ShuttleStop[]; center: MapPoint }) {
-  const points = useMemo(() => locateStops(stops), [stops]);
+  const points = useMemo(() => locateStops(stops, shuttleCoordinates), [stops]);
   if (points.length > 0 && chooseMapProvider(KAKAO_API_KEY) === 'kakao') return <KakaoMapView points={points} center={center} />;
   return <LeafletMapView points={points} center={center} />;
 }
@@ -227,16 +233,56 @@ function SelectionControls({
 
 function StopList({ stops, query, onQuery, nearby, onShare, onCopy, onDirections }: { stops: DisplayStop[]; query: string; onQuery: (value: string) => void; nearby: NearbyStop[]; onShare: (stop?: DisplayStop) => void; onCopy: (stop: ShuttleStop) => void; onDirections: (stop: ShuttleStop) => void }) {
   const visible = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('ko-KR');
-    if (!normalized) return stops;
-    return stops.filter((stop) => `${stop.Name} ${stop.Address} ${stop.Info || ''}`.toLocaleLowerCase('ko-KR').includes(normalized));
+    const terms = query.normalize('NFKC').trim().toLowerCase().split(/\s+/);
+    if (!terms[0]) return stops;
+    return stops.filter((stop) => {
+      const text = [stop.Name, stop.Address, stop.Remarks, stop.Info, stop.Shift, stop['Route Name']]
+        .filter(Boolean).join('').normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+      return terms.every((term) => text.includes(term));
+    });
   }, [query, stops]);
   const rows: DisplayStop[] = nearby.length > 0 ? nearby : visible;
   return (
     <div className="stop-list-wrap">
-      <label className="search-field"><Icon name="search" /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="정류장 이름이나 주소 검색" /></label>
+      <label className="search-field"><Icon name="search" /><input value={query} onChange={(event) => onQuery(event.target.value)} type="search" placeholder="정류장·주소·노선 검색" /></label>
       {nearby.length > 0 && <button className="text-button" onClick={() => onQuery('')}>검색 결과로 돌아가기</button>}
-      {rows.length === 0 ? <div className="empty-state"><Icon name="pin" /><strong>표시할 정류장이 없습니다</strong><p>센터·근무조·노선을 바꾸거나 검색어를 확인해 주세요.</p></div> : <ol className="stop-list">{rows.map((stop, index) => { const distance = 'distanceMeters' in stop && typeof stop.distanceMeters === 'number' ? stop.distanceMeters : null; return <li key={`${stop.Name}-${stop.Time}-${index}`}><div className="stop-number">{String(index + 1).padStart(2, '0')}</div><div className="stop-detail"><strong>{stop.Name}</strong>{stop.compare && <small className="compare-label">{stop.compare.centerName} · {stop.compare.route}</small>}<span>{stop.Address || '주소 정보 없음'}</span>{stop.Info && <small>{stop.Info}</small>}</div><time>{stop.Time || '시간 미정'}</time>{distance !== null && <b className="distance">{formatDistance(distance)}</b>}<div className="stop-actions"><button className="icon-button" aria-label={`${stop.Name} 주소 복사`} onClick={() => onCopy(stop)}><Icon name="copy" /></button><button className="icon-button" aria-label={`${stop.Name} 지도 열기`} onClick={() => onDirections(stop)}><Icon name="external" /></button><button className="icon-button" aria-label={`${stop.Name} 공유`} onClick={() => onShare(stop)}><Icon name="share" /></button></div></li>; })}</ol>}
+      {rows.length === 0 ? (
+        <div className="empty-state">
+          <Icon name="pin" /><strong>표시할 정류장이 없습니다</strong>
+          <p>센터·근무조·노선을 바꾸거나 검색어를 확인해 주세요.</p>
+        </div>
+      ) : (
+        <ol className="stop-list">
+          {rows.map((stop, index) => {
+            const distance = typeof stop.distanceMeters === 'number' ? stop.distanceMeters : null;
+            const photo = stop['Image URL'];
+            const label = [stop.compare?.centerName, stop.Shift, stop['Route Name']].filter(Boolean).join(' · ');
+            const validPoint = shuttleCoordinates(stop.Latitude, stop.Longitude);
+            return (
+              <li key={`${stop.Name}-${stop.Time}-${index}`}>
+                <div className="stop-number">{String(stop.Order ?? index + 1).padStart(2, '0')}</div>
+                <div className="stop-detail">
+                  <strong>{stop.Name}</strong>
+                  <small className="compare-label">{label}</small>
+                  <span>{stop.Address || '주소 정보 없음'}</span>
+                  {(stop.Remarks || stop.Info) && <small>{stop.Remarks || stop.Info}</small>}
+                  {!validPoint && <small>위치 확인 필요</small>}
+                </div>
+                <time>{stop.Time || '미확인'}</time>
+                {distance !== null && <b className="distance">{formatDistance(distance)}</b>}
+                <div className="stop-actions">
+                  {typeof photo === 'string' && photo.startsWith('https://coufc.coupang.com/api/file/') && (
+                    <button className="text-button" onClick={() => openExternal(photo)}>정류장 사진</button>
+                  )}
+                  {stop.Address && <button className="icon-button" aria-label={`${stop.Name} 주소 복사`} onClick={() => onCopy(stop)}><Icon name="copy" /></button>}
+                  <button className="icon-button" aria-label={`${stop.Name} ${validPoint ? '지도 열기' : '지도 검색'}`} onClick={() => onDirections(stop)}><Icon name="external" /></button>
+                  <button className="icon-button" aria-label={`${stop.Name} 공유`} onClick={() => onShare(stop)}><Icon name="share" /></button>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </div>
   );
 }
@@ -368,7 +414,7 @@ export default function App() {
     return compareList.flatMap((item) => {
       const card = centerCache[item.centerCode] ?? null;
       return flattenStops(card, item.shift, item.route).map((stop) => ({ ...stop, compare: item }));
-    }).sort((a, b) => String(a.Time || '').localeCompare(String(b.Time || '')));
+    }).sort((a, b) => String(a.Time || '99:99').localeCompare(String(b.Time || '99:99')));
   }, [centerCache, compareList, compareMode, stops]);
   const displayStops: DisplayStop[] = compareMode ? compareStops : stops;
   const nearby = nearbyResult?.stops === stops ? nearbyResult.rows : [];
@@ -381,6 +427,7 @@ export default function App() {
   };
 
   const updateSelection = (next: Partial<Selection>) => {
+    setQuery('');
     setSelection((current) => ({ ...(current ?? EMPTY_SELECTION), ...next }));
     resetNearby();
   };
@@ -410,7 +457,8 @@ export default function App() {
       return;
     }
     const item: CompareItem = { id: routeKey(selected), centerCode: selected.centerCode, centerName: currentCenterName, shift: selected.shift, route: selected.route, savedAt: new Date().toISOString() };
-    if (compareList.some((saved) => saved.id === item.id)) {
+    if (compareList.some((saved) => saved.centerCode === item.centerCode && saved.route === item.route &&
+      (!item.shift || !saved.shift || item.shift === saved.shift))) {
       setMessage('이미 비교함에 담긴 노선입니다.');
       return;
     }
@@ -452,7 +500,12 @@ export default function App() {
   };
 
   const shareSelection = async (stop?: DisplayStop) => {
-    const sharedSelection = stop?.compare ?? selected;
+    const source = stop?.compare ?? selected;
+    const sharedSelection = stop ? {
+      centerCode: source.centerCode,
+      shift: String(stop.Shift || source.shift),
+      route: String(stop['Route Name'] || source.route),
+    } : source;
     if (!sharedSelection.centerCode) {
       setMessage('공유할 센터와 노선을 먼저 선택해 주세요.');
       return;
@@ -506,7 +559,7 @@ export default function App() {
 
         {activeTab === 'saved' && <section className="screen"><div className="screen-heading"><div className="heading-icon"><Icon name="heart" /></div><div><p className="eyebrow">내 셔틀</p><h1>저장한 노선</h1><p>자주 이용하는 노선을 기기에 저장해 두세요.</p></div></div>{savedRoutesFailed ? <div className="notice error"><strong>기기에 저장한 노선을 읽을 수 없습니다</strong></div> : !savedRoutesState ? <div className="inline-loading">저장한 노선을 불러오는 중입니다…</div> : savedRoutes.length === 0 ? <div className="empty-state large"><Icon name="heart" /><strong>저장한 노선이 없습니다</strong><p>지도에서 센터와 노선을 선택한 뒤 저장 버튼을 눌러 주세요.</p><button className="primary-button" onClick={() => setActiveTab('map')}>노선 찾아보기</button></div> : <div className="saved-list">{savedRoutes.map((item, index) => { const status = routeExists(item); return <article className="saved-card" key={item.id}><button className="saved-open" onClick={() => openSavedRoute(item)}><span>{item.centerName}</span><strong>{item.route}</strong><small>{status === false ? '노선 확인 필요 · 다시 선택' : (item.shift || '모든 근무조')}</small></button><div className="saved-order"><button className="icon-button" aria-label={`${item.route} 위로 이동`} disabled={index === 0} onClick={() => moveSavedRoute(index, -1)}>↑</button><button className="icon-button" aria-label={`${item.route} 아래로 이동`} disabled={index === savedRoutes.length - 1} onClick={() => moveSavedRoute(index, 1)}>↓</button></div><button className="icon-button danger" aria-label={`${item.route} 삭제`} onClick={() => updateSavedRoutes((current) => current.filter((saved) => saved.id !== item.id))}>×</button></article>; })}</div>}</section>}
 
-        {activeTab === 'more' && <section className="screen"><div className="screen-heading"><div className="heading-icon"><Icon name="more" /></div><div><p className="eyebrow">안내와 설정</p><h1>더보기</h1><p>셔틀 이용에 필요한 안내와 저장 자료를 관리합니다.</p></div></div><div className="more-grid"><button onClick={() => openExternal(`${DATA_BASE_URL}/centers`)}><strong>센터 안내</strong><span>센터별 위치와 기본 정보</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/guide`)}><strong>셔틀 이용 가이드</strong><span>노선과 정류장 읽는 방법</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/faq`)}><strong>자주 묻는 질문</strong><span>운행·정류장 관련 도움말</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/contact`)}><strong>문의·데이터 제보</strong><span>오류나 변경 내용을 알려 주세요</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/updates`)}><strong>데이터 변경 이력</strong><span>최근 자료 반영 내역</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/privacy`)}><strong>개인정보처리방침</strong><span>앱 저장·권한 안내</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/terms`)}><strong>이용약관</strong><span>서비스 이용 기준</span><Icon name="external" /></button></div><div className="settings-card"><div><strong>저장 자료 관리</strong><span>오프라인 시간표와 즐겨찾기를 삭제합니다.</span></div><button className="text-button danger-text" disabled={!savedRoutesState} onClick={async () => { await repository.clearAllCaches(Object.keys(index?.centers || {})); updateSavedRoutes(() => []); setMessage('저장한 자료를 삭제했습니다.'); }}>모두 삭제</button></div><div className="app-disclaimer"><strong>비공식 참고 서비스</strong><p>실제 운행 여부와 변경 사항은 탑승 전 소속 센터의 최신 공식 공지를 확인해 주세요.</p><small>데이터 서버: {DATA_BASE_URL.replace('https://', '')}</small></div></section>}
+        {activeTab === 'more' && <section className="screen"><div className="screen-heading"><div className="heading-icon"><Icon name="more" /></div><div><p className="eyebrow">안내와 설정</p><h1>더보기</h1><p>셔틀 이용에 필요한 안내와 저장 자료를 관리합니다.</p></div></div><div className="more-grid"><button onClick={() => openExternal(`${DATA_BASE_URL}/centers`)}><strong>센터 안내</strong><span>센터별 위치와 기본 정보</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/guide`)}><strong>셔틀 이용 가이드</strong><span>노선과 정류장 읽는 방법</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/faq`)}><strong>자주 묻는 질문</strong><span>운행·정류장 관련 도움말</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/contact`)}><strong>문의·데이터 제보</strong><span>오류나 변경 내용을 알려 주세요</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/updates`)}><strong>데이터 변경 이력</strong><span>최근 자료 반영 내역</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/privacy`)}><strong>개인정보처리방침</strong><span>앱 저장·권한 안내</span><Icon name="external" /></button><button onClick={() => openExternal(`${DATA_BASE_URL}/terms`)}><strong>이용약관</strong><span>서비스 이용 기준</span><Icon name="external" /></button></div><div className="settings-card"><div><strong>저장 자료 관리</strong><span>오프라인 시간표와 즐겨찾기를 삭제합니다.</span></div><button className="text-button danger-text" disabled={!savedRoutesState} onClick={async () => { if (!window.confirm('저장한 시간표와 즐겨찾기를 모두 삭제할까요?')) return; await repository.clearAllCaches(Object.keys(index?.centers || {})); updateSavedRoutes(() => []); setMessage('저장한 자료를 삭제했습니다.'); }}>모두 삭제</button></div><div className="app-disclaimer"><strong>비공식 참고 서비스</strong><p>실제 운행 여부와 변경 사항은 탑승 전 소속 센터의 최신 공식 공지를 확인해 주세요.</p><small>데이터 서버: {DATA_BASE_URL.replace('https://', '')}</small></div></section>}
       </main>
       <nav className="bottom-nav" aria-label="앱 메뉴">{([['map', '지도'], ['stops', '정류장'], ['saved', '내 셔틀'], ['more', '더보기']] as [TabId, string][]).map(([tab, label]) => <button key={tab} className={activeTab === tab ? 'active' : ''} onClick={() => { setActiveTab(tab); if (tab !== 'stops') resetNearby(); }}><Icon name={tab === 'saved' ? 'heart' : tab === 'more' ? 'more' : tab === 'stops' ? 'pin' : 'map'} /><span>{label}</span></button>)}</nav>
     </div>

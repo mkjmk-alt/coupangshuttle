@@ -1,5 +1,5 @@
 import type { LocationPoint, NearbyStop, ShuttleStop } from '../types';
-import { parseCoordinates } from './mapProvider.mjs';
+import { shuttleCoordinates } from './mapProvider.mjs';
 
 function distanceMeters(a: LocationPoint, b: LocationPoint) {
   const radians = Math.PI / 180;
@@ -14,7 +14,7 @@ function distanceMeters(a: LocationPoint, b: LocationPoint) {
 export function sortStopsByDistance(stops: ShuttleStop[], origin: LocationPoint): NearbyStop[] {
   return stops
     .flatMap((stop, sourceIndex) => {
-      const coordinates = parseCoordinates(stop.Latitude, stop.Longitude);
+      const coordinates = shuttleCoordinates(stop.Latitude, stop.Longitude);
       if (!coordinates) return [];
       return [{ ...stop, distanceMeters: distanceMeters(origin, coordinates), sourceIndex }];
     })

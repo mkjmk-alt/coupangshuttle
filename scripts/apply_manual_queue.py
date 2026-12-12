@@ -150,6 +150,7 @@ def apply_queue(root):
     new_entries = []
     latest_timestamp = None
 
+    conflicts = []
     for queue_file in queue_files:
         payload = load_json(queue_file, {})
         changes = payload.get("changes")
@@ -160,6 +161,22 @@ def apply_queue(root):
             timestamp = datetime.datetime.now(
                 datetime.timezone(datetime.timedelta(hours=9))
             ).strftime("%Y-%m-%d %H:%M")
+
+        # Compare the entire batch before applying any of its routes. An already
+        # applied request is a safe retry, even if the earlier snapshot differs.
+        stale = False
+        for patch in changes:
+            if not isinstance(patch, dict):
+                raise ValueError(f"Invalid route patch: {queue_file.name}")
+            if "previousStops" not in patch:
+                continue
+            existing = route_stops(data, patch["fc"], patch["shift"], patch["route"])
+            if existing != patch["previousStops"] and existing != patch.get("stops"):
+                stale = True
+                break
+        if stale:
+            conflicts.append(queue_file)
+            continue
 
         route_changes = []
         stop_changes = []
@@ -206,7 +223,6 @@ def apply_queue(root):
                 build_change_log_entry(timestamp, route_changes, stop_changes)
             )
             latest_timestamp = timestamp
-        queue_file.unlink()
 
     if new_entries:
         previous_last_updated = metadata.get("lastUpdated")
@@ -224,6 +240,15 @@ def apply_queue(root):
         write_json(manual_path, manual)
         write_json(meta_path, metadata)
         write_json(changelog_path, change_log)
+
+    for queue_file in queue_files:
+        if queue_file in conflicts:
+            conflict_dir = queue_dir / "conflicts"
+            conflict_dir.mkdir(exist_ok=True)
+            queue_file.rename(conflict_dir / queue_file.name)
+            print(f"::warning::Newer route data found. Review manual_queue/conflicts/{queue_file.name}")
+        else:
+            queue_file.unlink()
 
     print(
         f"Processed {len(queue_files)} queue file(s), "

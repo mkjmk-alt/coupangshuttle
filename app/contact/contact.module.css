@@ -33,7 +33,7 @@
   border-radius: 12px;
   background: var(--card);
 }
-.template pre { margin: 0 0 1rem; white-space: pre-wrap; font: inherit; }
+.template pre { margin: 0 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .template > div { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .template button { background: var(--blue-soft); color: var(--primary-dark); cursor: pointer; }
 .template span { font-size: .9rem; }

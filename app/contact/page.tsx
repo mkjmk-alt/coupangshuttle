@@ -37,7 +37,7 @@ export default function Contact() {
         </div>
       </section>
 
-      <section className="contact-note">
+      <section id="report" className="contact-note">
         <h2>노선 오류 제보 양식</h2>
         <p>양식을 복사해 카카오톡이나 이메일에 붙여 넣으세요. 제목에 센터 코드와 노선명을 적고, 기술 오류라면 사용한 기기와 문제가 발생한 화면도 알려 주세요.</p>
         <ReportTemplate />

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { parseTime } from '@/utils/dataSummary';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -112,7 +113,6 @@ function isStop(value: unknown): value is Stop {
     value.Order > 0 &&
     typeof value.Type === 'string' &&
     typeof value.Time === 'string' &&
-    /^\d{2}:\d{2}$/.test(value.Time) &&
     typeof value.Name === 'string' &&
     typeof value.Address === 'string' &&
     typeof value.Latitude === 'string' &&
@@ -147,7 +147,8 @@ function parseRoutePatches(value: unknown): RoutePatch[] | null {
       !previousStops.every(isStop) ||
       !Array.isArray(stops) ||
       stops.length > MAX_STOPS_PER_ROUTE ||
-      !stops.every(isStop)
+      !stops.every(isStop) ||
+      stops.some((stop) => parseTime(stop.Time) === null)
     ) {
       return null;
     }
@@ -196,10 +197,6 @@ function encodeBase64(value: string): string {
   return btoa(parts.join(''));
 }
 
-function cloneStops(stops: Stop[]): Stop[] {
-  return structuredClone(stops);
-}
-
 function jsonEquals(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -208,27 +205,7 @@ function getStopKey(stop: Stop): string {
   return `${String(stop.Order ?? '')}_${stop.Name ?? ''}`;
 }
 
-function applyRoutePatches(target: ShuttleData, source: ShuttleData, patches: RoutePatch[]) {
-  for (const patch of patches) {
-    const sourceFc = source[patch.fc];
-    const sourceRoute = sourceFc?.shifts?.[patch.shift]?.[patch.route];
-    if (!sourceFc || !sourceRoute) {
-      throw new Error(`존재하지 않는 노선입니다: ${patch.fc}/${patch.shift}/${patch.route}`);
-    }
-
-    const targetFc = target[patch.fc] ?? {
-      code: sourceFc.code ?? patch.fc,
-      center: structuredClone(sourceFc.center ?? {}),
-      shifts: {},
-    };
-    targetFc.shifts ??= {};
-    targetFc.shifts[patch.shift] ??= {};
-    targetFc.shifts[patch.shift][patch.route] = cloneStops(patch.stops);
-    target[patch.fc] = targetFc;
-  }
-}
-
-function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData): ShuttleData {
+function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData, current: ShuttleData): ShuttleData {
   const mergedData: ShuttleData = {};
 
   for (const [fc, updateFc] of Object.entries(update)) {
@@ -250,9 +227,14 @@ function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData):
       const finalRoutes: Record<string, Stop[]> = {};
       for (const [route, updateStops] of Object.entries(updateRoutes)) {
         const baseStops = baseShifts[shift]?.[route] ?? [];
-        const manualStops = manualShifts[shift]?.[route] ?? [];
+        const previousEdit = manualShifts[shift]?.[route];
+        const manualStops = previousEdit && (current[fc]?.shifts?.[shift]?.[route] ?? previousEdit);
+        if (manualStops && jsonEquals(updateStops, baseStops)) {
+          finalRoutes[route] = manualStops;
+          continue;
+        }
         const baseByKey = new Map(baseStops.map((stop) => [getStopKey(stop), stop]));
-        const manualByKey = new Map(manualStops.map((stop) => [getStopKey(stop), stop]));
+        const manualByKey = new Map((manualStops ?? []).map((stop) => [getStopKey(stop), stop]));
 
         finalRoutes[route] = updateStops.map((stop) => {
           const key = getStopKey(stop);
@@ -303,184 +285,6 @@ function countStopChanges(beforeStops: Stop[], afterStops: Stop[], stats: Change
       stats.stopsChanged += 1;
     }
   }
-}
-
-type StopMatchKey = (stop: Stop) => string | null;
-
-function stopString(stop: Stop, field: string): string {
-  const value = stop[field];
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function stopMatchKey(...parts: string[]): string | null {
-  return parts.every(Boolean) ? parts.join('\u0000') : null;
-}
-
-function stopWithoutOrderKey(stop: Stop): string {
-  const snapshot: JsonObject = { ...stop };
-  delete snapshot.Order;
-  return JSON.stringify(snapshot);
-}
-
-function matchStopsByUniqueKey(
-  beforeStops: Stop[],
-  afterStops: Stop[],
-  unmatchedBefore: Set<number>,
-  unmatchedAfter: Set<number>,
-  pairs: Array<[number, number]>,
-  getKey: StopMatchKey,
-) {
-  const beforeByKey = new Map<string, number[]>();
-  const afterByKey = new Map<string, number[]>();
-
-  for (const index of unmatchedBefore) {
-    const key = getKey(beforeStops[index]);
-    if (!key) continue;
-    const matches = beforeByKey.get(key) ?? [];
-    matches.push(index);
-    beforeByKey.set(key, matches);
-  }
-  for (const index of unmatchedAfter) {
-    const key = getKey(afterStops[index]);
-    if (!key) continue;
-    const matches = afterByKey.get(key) ?? [];
-    matches.push(index);
-    afterByKey.set(key, matches);
-  }
-
-  for (const [key, beforeMatches] of beforeByKey) {
-    const afterMatches = afterByKey.get(key);
-    if (beforeMatches.length !== 1 || afterMatches?.length !== 1) continue;
-
-    const beforeIndex = beforeMatches[0];
-    const afterIndex = afterMatches[0];
-    unmatchedBefore.delete(beforeIndex);
-    unmatchedAfter.delete(afterIndex);
-    pairs.push([beforeIndex, afterIndex]);
-  }
-}
-
-function changedStopFields(before: Stop | null, after: Stop | null): string[] {
-  const fields = new Set([
-    ...Object.keys(before ?? {}),
-    ...Object.keys(after ?? {}),
-  ]);
-  return [...fields].filter((field) => !jsonEquals(before?.[field], after?.[field]));
-}
-
-function compareRouteStops(
-  fc: string,
-  shift: string,
-  route: string,
-  beforeStops: Stop[],
-  afterStops: Stop[],
-): StopChange[] {
-  const unmatchedBefore = new Set(beforeStops.map((_, index) => index));
-  const unmatchedAfter = new Set(afterStops.map((_, index) => index));
-  const pairs: Array<[number, number]> = [];
-  const matchers: StopMatchKey[] = [
-    (stop) => stopMatchKey(stopString(stop, 'Kakao Place ID')),
-    (stop) => stopMatchKey(stopString(stop, 'Kakao Map')),
-    (stop) => stopMatchKey(stopString(stop, 'Naver Map')),
-    (stop) => stopWithoutOrderKey(stop),
-    (stop) => stopMatchKey(
-      stopString(stop, 'Name'),
-      stopString(stop, 'Latitude'),
-      stopString(stop, 'Longitude'),
-    ),
-    (stop) => stopMatchKey(stopString(stop, 'Name'), stopString(stop, 'Address')),
-    (stop) => stopMatchKey(stopString(stop, 'Latitude'), stopString(stop, 'Longitude')),
-    (stop) => stopMatchKey(stopString(stop, 'Name')),
-    (stop) => Number.isInteger(Number(stop.Order)) ? String(stop.Order) : null,
-  ];
-
-  for (const matcher of matchers) {
-    matchStopsByUniqueKey(
-      beforeStops,
-      afterStops,
-      unmatchedBefore,
-      unmatchedAfter,
-      pairs,
-      matcher,
-    );
-  }
-
-  const changes: StopChange[] = [];
-  for (const [beforeIndex, afterIndex] of pairs) {
-    const before = beforeStops[beforeIndex];
-    const after = afterStops[afterIndex];
-    if (jsonEquals(before, after)) continue;
-    changes.push({
-      fc,
-      shift,
-      route,
-      change: 'changed',
-      changedFields: changedStopFields(before, after),
-      before: structuredClone(before),
-      after: structuredClone(after),
-    });
-  }
-
-  for (const beforeIndex of unmatchedBefore) {
-    const before = beforeStops[beforeIndex];
-    changes.push({
-      fc,
-      shift,
-      route,
-      change: 'removed',
-      changedFields: changedStopFields(before, null),
-      before: structuredClone(before),
-      after: null,
-    });
-  }
-
-  for (const afterIndex of unmatchedAfter) {
-    const after = afterStops[afterIndex];
-    changes.push({
-      fc,
-      shift,
-      route,
-      change: 'added',
-      changedFields: changedStopFields(null, after),
-      before: null,
-      after: structuredClone(after),
-    });
-  }
-
-  return changes.sort((left, right) => {
-    const leftOrder = Number(left.after?.Order ?? left.before?.Order ?? Number.MAX_SAFE_INTEGER);
-    const rightOrder = Number(right.after?.Order ?? right.before?.Order ?? Number.MAX_SAFE_INTEGER);
-    return leftOrder - rightOrder;
-  });
-}
-
-function collectManualStopChanges(
-  before: ShuttleData,
-  after: ShuttleData,
-  patches: RoutePatch[],
-): StopChange[] {
-  const seenRoutes = new Set<string>();
-  const changes: StopChange[] = [];
-
-  for (const patch of patches) {
-    const routeKey = `${patch.fc}\u0000${patch.shift}\u0000${patch.route}`;
-    if (seenRoutes.has(routeKey)) continue;
-    seenRoutes.add(routeKey);
-
-    const beforeStops = before[patch.fc]?.shifts?.[patch.shift]?.[patch.route] ?? [];
-    const afterStops = after[patch.fc]?.shifts?.[patch.shift]?.[patch.route] ?? [];
-    changes.push(
-      ...compareRouteStops(
-        patch.fc,
-        patch.shift,
-        patch.route,
-        beforeStops,
-        afterStops,
-      ),
-    );
-  }
-
-  return changes;
 }
 
 function summarizeChangeStats(stats: ChangeStats): string {
@@ -838,7 +642,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const merged = mergeData(base, update, manual);
+      const merged = mergeData(base, update, manual, current);
       const timestamp = kstTimestamp();
       const changeLogEntry = buildChangeLogEntry(
         'manual',

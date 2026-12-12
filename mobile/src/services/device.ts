@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { Share } from '@capacitor/share';
 import type { LocationPoint, ShuttleStop } from '../types';
-import { parseCoordinates } from './mapProvider.mjs';
+import { shuttleCoordinates } from './mapProvider.mjs';
 
 export async function getCurrentLocation(): Promise<LocationPoint> {
   if (Capacitor.isNativePlatform()) {
@@ -36,7 +36,7 @@ export async function shareContent(title: string, text: string, url: string) {
     await navigator.share({ title, text, url });
     return;
   }
-  await navigator.clipboard?.writeText(`${text}\n${url}`);
+  await copyText(`${text}\n${url}`);
 }
 
 export async function copyText(value: string) {
@@ -51,19 +51,20 @@ export async function copyText(value: string) {
   textarea.style.opacity = '0';
   document.body.appendChild(textarea);
   textarea.select();
-  document.execCommand('copy');
-  textarea.remove();
+  try {
+    if (!document.execCommand('copy')) throw new Error('복사 기능을 사용할 수 없습니다.');
+  } finally {
+    textarea.remove();
+  }
 }
 
 export function openDirections(stop: ShuttleStop) {
   const name = encodeURIComponent(stop.Name || '정류장');
-  const coordinates = parseCoordinates(stop.Latitude, stop.Longitude);
-  const kakaoUrl = typeof stop['Kakao Map'] === 'string' ? stop['Kakao Map'] : '';
-  const naverUrl = typeof stop['Naver Map'] === 'string' ? stop['Naver Map'] : '';
-  const coordinateUrl = coordinates
+  const coordinates = shuttleCoordinates(stop.Latitude, stop.Longitude);
+  const search = encodeURIComponent(stop.Address || stop.Name || '정류장');
+  openExternal(coordinates
     ? `https://map.kakao.com/link/map/${name},${coordinates.latitude},${coordinates.longitude}`
-    : '';
-  openExternal(kakaoUrl || coordinateUrl || naverUrl || `https://map.kakao.com/?q=${name}`);
+    : `https://map.kakao.com/?q=${search}`);
 }
 
 export function openExternal(url: string) {
