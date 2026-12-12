@@ -110,6 +110,55 @@ export function getStopMapLinks(stop: { Name: string; Latitude?: unknown; Longit
   };
 }
 
+export type StopIssue = 'missing' | 'invalid' | 'time' | 'link';
+
+interface ReviewStop {
+  Latitude: string;
+  Longitude: string;
+  Time: string;
+  'Kakao Map'?: string;
+  'Naver Map'?: string;
+}
+
+// Compare the stored destination, ignoring name encoding and trailing zeroes.
+export function storedMapPoint(url: string | undefined) {
+  if (!url) return null;
+  const match = /[\/,]([^,/?#]+),([^,/?#]+)(?:[?#].*)?$/.exec(url);
+  if (!match) return null;
+  const latitude = parseCoordinate(match[1], 90);
+  const longitude = parseCoordinate(match[2], 180);
+  return latitude === null || longitude === null ? null : { latitude, longitude };
+}
+
+export function getStopIssues(stop: ReviewStop): StopIssue[] {
+  const issues: StopIssue[] = [];
+  if (parseTime(stop.Time) === null) issues.push('time');
+  const point = getStopCoordinates(stop.Latitude, stop.Longitude);
+  if (!textValue(stop.Latitude) || !textValue(stop.Longitude)) {
+    issues.push('missing');
+  } else if (!point) {
+    issues.push('invalid');
+  } else if ([stop['Kakao Map'], stop['Naver Map']].some(url => {
+    if (!url) return false;
+    const stored = storedMapPoint(url);
+    return !stored || stored.latitude !== point.latitude || stored.longitude !== point.longitude;
+  })) {
+    issues.push('link');
+  }
+  return issues;
+}
+
+export function withStopMapLinks<T extends { Name: string; Latitude: string; Longitude: string }>(stop: T) {
+  const links = getStopMapLinks(stop);
+  return { ...stop, 'Kakao Map': links?.kakao ?? '', 'Naver Map': links?.naver ?? '' };
+}
+
+export function readCoordinatePair(text: string) {
+  const parts = text.trim().split(/\s*,\s*|\s+/);
+  if (parts.length !== 2) return null;
+  return getStopCoordinates(parts[0], parts[1]);
+}
+
 export function getDataFreshness(
   reviewedAt: string,
   now = new Date(),

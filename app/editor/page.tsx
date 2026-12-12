@@ -4,7 +4,9 @@ import { ClipboardEvent, FormEvent, useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import { getStopCoordinates, getStopMapLinks, parseTime } from '@/utils/dataSummary';
+import { getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, withStopMapLinks } from '@/utils/dataSummary';
+import StopIssuePanel from './StopIssuePanel';
+import type { ShuttleData, Stop, StopTarget } from './types';
 
 // Dynamically import Map component to avoid SSR issues
 const MapPreview = dynamic(() => import('@/components/MapPreview'), { 
@@ -18,50 +20,6 @@ const MapPreview = dynamic(() => import('@/components/MapPreview'), {
     </div>
   )
 });
-
-interface Stop {
-  'Center (EN)': string;
-  Shift: string;
-  'Route Name': string;
-  Order: number;
-  Type: string;
-  Time: string;
-  Name: string;
-  Address: string;
-  Latitude: string;
-  Longitude: string;
-  'Image URL'?: string;
-  Remarks?: string;
-  'Naver Map'?: string;
-  'Kakao Map'?: string;
-  'Kakao Place ID'?: string;
-  'Distance (km)'?: number | string;
-}
-
-interface RouteMap {
-  [routeName: string]: Stop[];
-}
-
-interface ShiftMap {
-  [shiftName: string]: RouteMap;
-}
-
-interface centerData {
-  name: string;
-  address: string;
-  lat: string | number;
-  lng: string | number;
-}
-
-interface FCCard {
-  code: string;
-  center: centerData;
-  shifts: ShiftMap;
-}
-
-interface ShuttleData {
-  [fcCode: string]: FCCard;
-}
 
 interface RoutePatch {
   fc: string;
@@ -165,11 +123,6 @@ function replaceRoute(data: ShuttleData, fc: string, shift: string, route: strin
       shifts: { ...card.shifts, [shift]: { ...card.shifts[shift], [route]: stops } },
     },
   };
-}
-
-function refreshLinks(stop: Stop) {
-  const links = getStopMapLinks(stop);
-  return { ...stop, 'Kakao Map': links?.kakao ?? '', 'Naver Map': links?.naver ?? '' };
 }
 
 function calculateDistance(lat1: string, lon1: string, lat2: string, lon2: string): number {
@@ -640,6 +593,7 @@ function EditorContent() {
   const [selectedShift, setSelectedShift] = useState<string>('');
   const [selectedRoute, setSelectedRoute] = useState<string>('');
   const [highlightedStopIndex, setHighlightedStopIndex] = useState<number | null>(null);
+  const [focusTarget, setFocusTarget] = useState<StopTarget | null>(null);
   const [routeSearch, setRouteSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [speedThreshold, setSpeedThreshold] = useState(100);
@@ -952,7 +906,7 @@ function EditorContent() {
     const stops = [...currentStops];
     
     const changed = { ...stops[index], [field]: value };
-    stops[index] = field === 'Name' || field === 'Latitude' || field === 'Longitude' ? refreshLinks(changed) : changed;
+    stops[index] = field === 'Name' || field === 'Latitude' || field === 'Longitude' ? withStopMapLinks(changed) : changed;
 
     updateCurrentRoute(stops);
   };
@@ -960,37 +914,22 @@ function EditorContent() {
   const handleCoordinatePaste = (event: ClipboardEvent<HTMLInputElement>, index: number) => {
     if (!data || !selectedFC || !selectedShift || !selectedRoute) return;
 
-    const pastedText = event.clipboardData.getData('text').trim();
-    const coordinateValues = pastedText.match(/-?\d{1,3}(?:\.\d+)?/g);
-
-    if (!coordinateValues || coordinateValues.length < 2) return;
-
-    const latitude = Number(coordinateValues[0]);
-    const longitude = Number(coordinateValues[1]);
-
-    if (
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude) ||
-      latitude < -90 ||
-      latitude > 90 ||
-      longitude < -180 ||
-      longitude > 180
-    ) {
-      setMessage({
-        type: 'error',
-        text: '붙여넣은 좌표를 확인해 주세요. 위도, 경도 순서로 복사해야 합니다.',
-      });
+    const text = event.clipboardData.getData('text').trim();
+    if (!/[,\s]/.test(text)) return;
+    event.preventDefault();
+    const point = readCoordinatePair(text);
+    if (!point) {
+      setMessage({ type: 'error', text: '국내 좌표를 위도, 경도 순서로 붙여넣어 주세요.' });
       return;
     }
 
-    event.preventDefault();
-
+    const { latitude, longitude } = point;
     const stops = [...currentStops];
     const selectedStop = stops[index];
     const formattedLatitude = String(latitude);
     const formattedLongitude = String(longitude);
 
-    stops[index] = refreshLinks({
+    stops[index] = withStopMapLinks({
       ...selectedStop,
       Latitude: formattedLatitude,
       Longitude: formattedLongitude,
@@ -1019,7 +958,7 @@ function EditorContent() {
     const stops = [...currentStops];
     const selectedStop = stops[highlightedStopIndex];
 
-    stops[highlightedStopIndex] = refreshLinks({
+    stops[highlightedStopIndex] = withStopMapLinks({
       ...selectedStop,
       Latitude: latitude,
       Longitude: longitude,
@@ -1032,19 +971,30 @@ function EditorContent() {
     });
   };
 
-  const jumpToRouteError = (error: RouteError) => {
-    setSelectedFC(error.fc);
-    setSelectedShift(error.shift);
-    setTimeout(() => {
-      setSelectedRoute(error.route);
-      setHighlightedStopIndex(error.idx);
-      setTimeout(() => {
-        document.getElementById(`stop-row-${error.idx}`)?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }, 300);
-    }, 100);
+  const jumpToRouteError = (target: StopTarget) => {
+    setRouteSearch('');
+    setSelectedFC(target.fc);
+    setSelectedShift(target.shift);
+    setSelectedRoute(target.route);
+    setHighlightedStopIndex(target.idx);
+    setFocusTarget({ ...target });
+  };
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    const row = document.getElementById(`stop-row-${focusTarget.idx}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'center' });
+  }, [focusTarget]);
+
+  const applyStopFix = ({ fc, shift, route, idx }: StopTarget, stop: Stop) => {
+    setData(current => {
+      if (!current) return current;
+      const stops = [...current[fc].shifts[shift][route]];
+      stops[idx] = stop;
+      return replaceRoute(current, fc, shift, route, stops);
+    });
+    setMessage(null);
   };
 
   const handleSkipRouteError = async (error: RouteError, jumpToNext = false) => {
@@ -1255,6 +1205,7 @@ function EditorContent() {
     setSelectedRoute('');
     setHighlightedStopIndex(null);
     setMessage(null);
+    setFocusTarget(null);
     setEditorKey('');
     setData(null);
     setPersistedData(null);
@@ -1592,10 +1543,6 @@ function EditorContent() {
         </div>
       </header>
 
-      <UpdateStatusCards metadata={metadata} />
-      <ChangeLogPanel entries={changeLogEntries} />
-
-
       {message && (
           <div className={`p-4 rounded-2xl border ${message.type === 'success' ? 'bg-emerald-50 border-emerald-100 text-emerald-800' : 'bg-red-50 border-red-100 text-red-800'} animate-in fade-in slide-in-from-top duration-500`}>
              <div className="font-bold text-sm text-center">
@@ -1603,6 +1550,19 @@ function EditorContent() {
              </div>
           </div>
       )}
+
+      {data && (
+        <StopIssuePanel
+          data={data}
+          persistedData={persistedData}
+          saving={saving}
+          onApply={applyStopFix}
+          onOpenRoute={jumpToRouteError}
+        />
+      )}
+
+      <UpdateStatusCards metadata={metadata} />
+      <ChangeLogPanel entries={changeLogEntries} />
 
       {/* Global Error Dashboard Panel */}
       {data && (
@@ -1917,7 +1877,8 @@ function EditorContent() {
                       onClick={() => {
                         setSelectedFC(r.fc);
                         setSelectedShift(r.shift);
-                        setTimeout(() => { setSelectedRoute(r.route); setHighlightedStopIndex(null); }, 50);
+                        setSelectedRoute(r.route);
+                        setHighlightedStopIndex(null);
                         setRouteSearch('');
                       }}
                     >
@@ -2037,6 +1998,7 @@ function EditorContent() {
 
                   <div className="space-y-4 pb-20">
                       {currentStops.map((stop, idx) => {
+                          const mapLinks = getStopMapLinks(stop);
                           const prevStop = idx > 0 ? currentStops[idx - 1] : null;
                           const speedStatus = prevStop ? getSpeedInfo(prevStop, stop) : null;
                           const isSpeedError = Boolean(speedStatus && speedStatus.speed > speedThreshold && speedStatus.speed <= 900);
@@ -2084,9 +2046,20 @@ function EditorContent() {
                                 )}
                                 <div 
                                     id={`stop-row-${idx}`}
+                                    tabIndex={-1}
+                                    aria-label={`${idx + 1}번 ${stop.Name}`}
                                     className={`bg-white p-6 rounded-[2rem] border transition-all ${highlightedStopIndex === idx ? 'border-indigo-500 shadow-xl shadow-indigo-100 ring-1 ring-indigo-500' : 'border-slate-100 shadow-sm hover:border-indigo-200'}`}
                                     onClick={() => setHighlightedStopIndex(idx)}
                                 >
+                                    {highlightedStopIndex === idx && (
+                                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-indigo-800">
+                                        <span>{selectedFC} · {selectedShift} · {selectedRoute} · {idx + 1}번</span>
+                                        <button type="button" className="rounded-lg bg-indigo-50 px-3 py-2 hover:bg-indigo-100"
+                                          onClick={() => document.getElementById('stop-issues')?.focus()}>
+                                          오류 목록으로
+                                        </button>
+                                      </div>
+                                    )}
                                     <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
                                          <div className="md:col-span-1 flex flex-col items-center justify-center pt-2">
                                              <span className={`text-[10px] font-black ${highlightedStopIndex === idx ? 'text-indigo-500' : 'text-slate-200'}`}>#{idx+1}</span>
@@ -2188,16 +2161,14 @@ function EditorContent() {
                                                             className="px-2 py-1 bg-indigo-50 text-indigo-600 rounded-lg text-[9px] font-black hover:bg-indigo-500 hover:text-white transition-all shadow-sm shadow-indigo-100"
                                                         >PHOTO</button>
                                                     )}
-                                                    <a 
-                                                        href={`https://map.naver.com/v5/search/${stop.Latitude},${stop.Longitude}`}
-                                                        target="_blank" rel="noopener noreferrer"
-                                                        className="px-2 py-1 bg-emerald-50 text-emerald-600 rounded-lg text-[9px] font-black"
-                                                    >NAVER</a>
-                                                    <a 
-                                                        href={`https://map.kakao.com/link/map/${encodeURIComponent(stop.Name)},${stop.Latitude},${stop.Longitude}`}
-                                                        target="_blank" rel="noopener noreferrer"
-                                                        className="px-2 py-1 bg-yellow-50 text-yellow-700 rounded-lg text-[9px] font-black"
-                                                    >KAKAO</a>
+                                                    {mapLinks && (
+                                                      <>
+                                                        <a href={mapLinks.naver} target="_blank" rel="noopener noreferrer"
+                                                          className="px-2 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-bold">네이버지도</a>
+                                                        <a href={mapLinks.kakao} target="_blank" rel="noopener noreferrer"
+                                                          className="px-2 py-1 bg-yellow-50 text-yellow-800 rounded-lg text-xs font-bold">카카오맵</a>
+                                                      </>
+                                                    )}
                                                 </div>
                                                 <button 
                                                     onClick={(e) => { e.stopPropagation(); handleRemoveStop(idx); }}
@@ -2348,11 +2319,14 @@ function EditorContent() {
             <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-slate-50">
               <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 flex gap-3">
                 <span className="text-xl">💡</span>
-                <p className="text-xs font-semibold text-indigo-900 leading-relaxed">
-                  에디터에서 정류장 정보를 수정하고 계실 때는 브라우저가 새로고침되거나 꺼지면 작업한 내용이 모두 날아갑니다! 수정을 마친 후에는 반드시 아래 4단계의 배포 과정을 완료해주세요.
-                </p>
+                <div className="space-y-2 text-sm leading-relaxed text-indigo-900">
+                  <h4 className="font-black">정류장 오류만 수정할 때</h4>
+                  <p>상단의 <strong>데이터 오류 확인</strong>에서 센터와 유형을 선택하고 <strong>빠른 수정</strong>을 여세요. 센터 공지와 대조한 값만 입력해 주세요. 지도를 보면서 편집하려면 <strong>노선에서 보기</strong>를 누르세요.</p>
+                  <p><strong>수정 적용</strong> 후에는 상단에서 <strong>변경 사항 저장</strong>을 눌러야 합니다. 저장 전에 새로고침하면 수정 내용이 사라집니다.</p>
+                </div>
               </div>
 
+              <h4 className="text-base font-black text-slate-800">전체 자료를 새로 받을 때</h4>
               <div className="space-y-6 relative pl-4 border-l-2 border-slate-200">
                 {/* Step 1 */}
                 <div className="relative space-y-2">
@@ -2399,7 +2373,7 @@ function EditorContent() {
                   <div className="absolute -left-[25px] top-1 w-5 h-5 rounded-full bg-indigo-600 border-4 border-white shadow-sm flex items-center justify-center text-white text-[9px] font-black">4</div>
                   <h4 className="font-black text-slate-800 text-sm font-sans">4단계. 최종 배포 (Deploy)</h4>
                   <p className="text-xs text-slate-500 leading-relaxed pl-1 font-sans">
-                    모든 수정이 완료되면 상단 헤더 우측의 <span className="px-2.5 py-1 bg-indigo-600 text-white rounded text-[10px] font-black">Deploy Changes</span> 버튼을 눌러 GitHub에 최종 배포를 완료합니다.
+                    상단의 <strong>변경 사항 저장</strong>을 누르고 저장 요청이 접수됐는지 확인하세요. 자동 배포가 끝나면 지도에 반영됩니다.
                   </p>
                 </div>
               </div>

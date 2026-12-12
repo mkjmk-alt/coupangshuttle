@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { collectQualityWarnings, getDataFreshness, getStopCoordinates, getStopMapLinks, summarizeCenter } from '../utils/dataSummary.ts';
+import {
+  collectQualityWarnings, getDataFreshness, getStopCoordinates, getStopIssues, getStopMapLinks,
+  readCoordinatePair, summarizeCenter, withStopMapLinks,
+} from '../utils/dataSummary.ts';
 import {
   formatCenterAddress,
   formatCenterName,
@@ -93,4 +96,33 @@ const corrected = getStopMapLinks({ Name: '수정 정류장', Latitude: '37.1', 
 assert.ok(corrected.kakao.endsWith(',37.1,127.2'));
 assert.ok(corrected.naver.endsWith('/37.1,127.2'));
 assert.equal(getStopMapLinks({ Name: '도착', Latitude: '', Longitude: '' }), null);
+
+const regular = fixture.shifts.주간조.정상노선[0];
+assert.deepEqual(getStopIssues(regular), []);
+assert.deepEqual(getStopIssues({ ...regular, Latitude: ' ', Longitude: '' }), ['missing']);
+assert.deepEqual(getStopIssues({ ...regular, Latitude: '' }), ['missing']);
+assert.deepEqual(getStopIssues({ ...regular, Latitude: '3333', Longitude: '2222', Time: '10:2_' }), ['time', 'invalid']);
+assert.deepEqual(getStopIssues({ ...regular, Latitude: '3333', Longitude: '2222', Time: '10:20' }), ['invalid']);
+assert.deepEqual(getStopIssues({ ...regular, Time: '24:00' }), ['time']);
+assert.deepEqual(getStopIssues({
+  ...regular, 'Kakao Map': 'https://map.kakao.com/link/map/stop,name,37.1000,127.100?test=1',
+}), []);
+const staleLinks = {
+  ...regular, 'Kakao Map': 'https://map.kakao.com/link/map/old,35,126',
+  'Naver Map': 'https://map.naver.com/v5/search/35,126',
+};
+assert.deepEqual(getStopIssues(staleLinks), ['link']);
+assert.deepEqual(getStopIssues({ ...staleLinks, 'Kakao Map': '' }), ['link']);
+assert.deepEqual(getStopIssues({ ...staleLinks, 'Naver Map': '' }), ['link']);
+assert.deepEqual(getStopIssues({ ...staleLinks, Longitude: '' }), ['missing']);
+const fixedLinks = withStopMapLinks(staleLinks);
+assert.deepEqual(getStopIssues(fixedLinks), []);
+assert.ok(fixedLinks['Kakao Map'].endsWith(',37.1,127.1'));
+assert.ok(fixedLinks['Naver Map'].endsWith('/37.1,127.1'));
+assert.ok(staleLinks['Naver Map'].endsWith('/35,126'));
+assert.deepEqual(readCoordinatePair(' 37.123, 127.1 '), { latitude: 37.123, longitude: 127.1 });
+assert.deepEqual(readCoordinatePair('37.123\t127.1'), { latitude: 37.123, longitude: 127.1 });
+for (const text of ['37.1', '127,37', '37.1,127087153', '37.1,127.3,45', 'x37 127']) {
+  assert.equal(readCoordinatePair(text), null);
+}
 console.log('Data summary tests passed.');

@@ -146,17 +146,15 @@ export default function MapPreview({
   }, [fitRouteToMap, routeSignature]);
 
   useEffect(() => {
-    if (highlightIndex === null || !stops[highlightIndex]) return;
-
-    const stop = stops[highlightIndex];
-    const coordinates = getStopCoordinates(stop.Latitude, stop.Longitude);
-    if (!coordinates) return;
+    const stop = highlightIndex === null ? undefined : stops[highlightIndex];
+    const coordinates = stop && getStopCoordinates(stop.Latitude, stop.Longitude);
 
     // Keep the SDK camera and selected-stop controls in sync on the next paint.
     const frame = window.requestAnimationFrame(() => {
-      moveMapTo(coordinates.latitude, coordinates.longitude);
-      setSelectedCoordinate(coordinates);
-      setSelectedPlaceName(stop.Name);
+      // Never offer the previous stop's pin for a stop with missing coordinates.
+      if (coordinates) moveMapTo(coordinates.latitude, coordinates.longitude);
+      setSelectedCoordinate(coordinates ?? null);
+      setSelectedPlaceName(coordinates && stop ? stop.Name : '');
       setCopyState('idle');
     });
     return () => window.cancelAnimationFrame(frame);
