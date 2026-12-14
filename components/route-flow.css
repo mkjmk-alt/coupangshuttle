@@ -110,11 +110,16 @@
 .route-problem { color: #8e4215; font-size: .94rem; line-height: 1.6; padding-block: .7rem; }
 .route-map .route-position-note { padding: .6rem 1rem; }
 .route-timetable-list li.is-focused { background: var(--blue-soft); }
-.route-map-canvas .map-reset {
+.route-map-canvas .map-actions {
+  display: flex;
+  gap: 6px;
   position: absolute;
   z-index: 5;
   right: .65rem;
   bottom: 1.6rem;
+}
+.route-map-canvas .map-reset[aria-pressed="true"] { color: white; background: var(--primary); }
+.route-map-canvas .map-reset {
   background: var(--card);
   border: 1px solid var(--line);
   box-shadow: 0 2px 6px #0002;
@@ -241,7 +246,8 @@
 .route-results-bar .copy-link span { display: none; }
 .route-source { margin: 0; }
 .route-source a { margin-left: auto; color: var(--primary-dark); font-weight: 700; font-size: 14px; min-height: 40px; }
-.route-source p { margin: 0; font-size: 14px; }
+.route-source p { margin: 0; font-size: 14px; word-break: keep-all; }
+.route-source .update-pill { word-break: keep-all; }
 .route-source a svg { width: 16px; }
 .route-map-empty, .route-workspace {
   border: 1px solid var(--line);
@@ -271,7 +277,7 @@
   gap: 12px;
   min-height: 60px;
   border-radius: 12px;
-  padding: 11px;
+  padding: 8px 11px;
   scroll-margin-block: 12px;
 }
 .route-timetable-list li:hover { background: var(--mint-soft); }

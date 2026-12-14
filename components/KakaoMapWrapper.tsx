@@ -20,6 +20,11 @@ interface Props {
 
 function RouteMap({ stops, focused, onFocusStop, connectStops }: Props) {
   const [map, setMap] = useState<RouteMapInstance | null>(null);
+  // Keep the complete route on first load. Nearby boarding stops can overlap when the center is far away.
+  const [boardingRoute, setBoardingRoute] = useState<ShuttleStop[] | null>(null);
+  const showBoarding = connectStops && stops.length > 2 && /^도착\s*[:：]/.test(stops[stops.length - 1].name)
+    && !stops.slice(0, -1).some((stop) => /^도착\s*[:：]/.test(stop.name));
+  const boardingOnly = showBoarding && boardingRoute === stops && focused === null;
   const container = useRef<HTMLDivElement>(null);
   const [loading, error] = useKakaoLoader({
     appkey: process.env.NEXT_PUBLIC_KAKAO_APP_KEY || '',
@@ -29,17 +34,18 @@ function RouteMap({ stops, focused, onFocusStop, connectStops }: Props) {
   const showStops = useCallback(() => {
     const maps = window.kakao?.maps;
     if (!map || !maps) return;
+    const points = boardingOnly ? stops.slice(0, -1) : stops;
     const selected = stops.find((stop) => stop.index === focused);
     const first = selected ?? stops[0];
-    if (selected || stops.every((point) => point.lat === first.lat && point.lng === first.lng)) {
+    if (selected || points.every((point) => point.lat === first.lat && point.lng === first.lng)) {
       map.setLevel(3);
       map.setCenter(new maps.LatLng(first.lat, first.lng));
       return;
     }
     const bounds = new maps.LatLngBounds();
-    for (const stop of stops) bounds.extend(new maps.LatLng(stop.lat, stop.lng));
+    for (const stop of points) bounds.extend(new maps.LatLng(stop.lat, stop.lng));
     map.setBounds(bounds, 90, 46, 46, 46);
-  }, [map, stops, focused]);
+  }, [map, stops, focused, boardingOnly]);
 
   useEffect(() => {
     if (!map || !container.current) return;
@@ -95,10 +101,21 @@ function RouteMap({ stops, focused, onFocusStop, connectStops }: Props) {
         })}
       </Map>
       {connectStops && stops.length > 1 && <span className="route-line-note">점선은 정차 순서만 표시합니다.</span>}
-      <button type="button" className="map-reset" onClick={() => {
-        onFocusStop(null);
-        if (focused === null) showStops();
-      }}>전체 보기</button>
+      <div className="map-actions">
+        {showBoarding && (
+          <button type="button" className="map-reset" aria-pressed={boardingOnly}
+            onClick={() => {
+              setBoardingRoute(stops);
+              onFocusStop(null);
+              if (boardingOnly) showStops();
+            }}>탑승지 보기</button>
+        )}
+        <button type="button" className="map-reset" onClick={() => {
+          setBoardingRoute(null);
+          onFocusStop(null);
+          if (!boardingOnly && focused === null) showStops();
+        }}>전체 보기</button>
+      </div>
     </div>
   );
 }
