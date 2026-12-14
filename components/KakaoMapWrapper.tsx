@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Map, CustomOverlayMap, useKakaoLoader } from 'react-kakao-maps-sdk';
+import { Map, CustomOverlayMap, Polyline, ZoomControl, useKakaoLoader } from 'react-kakao-maps-sdk';
 import type { ShuttleStop } from '../types/shuttle';
 
 interface RouteMapInstance {
@@ -13,11 +13,12 @@ interface RouteMapInstance {
 
 interface Props {
   stops: ShuttleStop[];
+  connectStops: boolean;
   focused: number | null;
   onFocusStop: (index: number | null) => void;
 }
 
-function RouteMap({ stops, focused, onFocusStop }: Props) {
+function RouteMap({ stops, focused, onFocusStop, connectStops }: Props) {
   const [map, setMap] = useState<RouteMapInstance | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const [loading, error] = useKakaoLoader({
@@ -62,6 +63,11 @@ function RouteMap({ stops, focused, onFocusStop }: Props) {
         onCreate={(instance) => setMap(instance as RouteMapInstance)}
         level={7}
       >
+        <ZoomControl position="RIGHT" />
+        {connectStops && stops.length > 1 && (
+          <Polyline path={stops.map(({ lat, lng }) => ({ lat, lng }))}
+            strokeWeight={4} strokeColor="#008873" strokeOpacity={0.85} strokeStyle="shortdash" />
+        )}
         {stops.map((stop) => {
           const active = focused === stop.index;
           return (
@@ -75,10 +81,12 @@ function RouteMap({ stops, focused, onFocusStop }: Props) {
               <button type="button" className="map-pin" aria-pressed={active}
                 aria-label={`${stop.index}번 ${stop.name} ${stop.time} 시간표에서 보기`}
                 onClick={() => onFocusStop(stop.index ?? null)}>
-                <span className="pin-bubble" style={active ? undefined : { color: stop.color }}>
-                  {active ? `${stop.time} ${stop.name}` : stop.route}
-                </span>
-                <span className="pin-marker" style={{ background: stop.color }}>
+                {(active || !connectStops) && (
+                  <span className="pin-bubble" style={active ? undefined : { color: stop.color }}>
+                    {active ? `${stop.time} ${stop.name}` : stop.route}
+                  </span>
+                )}
+                <span className="pin-marker" style={{ background: active ? "var(--coral)" : stop.color }}>
                   <span className="pin-number">{stop.index}</span>
                 </span>
               </button>
@@ -86,6 +94,7 @@ function RouteMap({ stops, focused, onFocusStop }: Props) {
           );
         })}
       </Map>
+      {connectStops && stops.length > 1 && <span className="route-line-note">점선은 정차 순서만 표시합니다.</span>}
       <button type="button" className="map-reset" onClick={() => {
         onFocusStop(null);
         if (focused === null) showStops();

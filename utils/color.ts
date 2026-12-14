@@ -2,8 +2,8 @@
  * List of vibrant, premium colors for shuttle routes.
  */
 const ROUTE_COLORS = [
-    '#4F46E5', // Indigo
-    '#10B981', // Emerald
+    '#008873', // Mint
+    '#4066C7', // Blue
     '#F43F5E', // Rose
     '#F59E0B', // Amber
     '#8B5CF6', // Violet

@@ -10,9 +10,12 @@ export const metadata: Metadata = {
 
 export default function GuidePage() {
   return (
-    <main className="policy-page content-page plain-content-page">
+    <main className="policy-page guide-page content-page plain-content-page">
       <header>
         <h1>셔틀 이용 가이드</h1>
+        <p>센터 선택부터 탑승 위치 확인까지 세 단계로 알아보세요.</p>
+      </header>
+      <div className="guide-actions">
         <nav aria-label="노선 조회 방법">
           <ol className={styles.steps}>
             <li><a href="#guide-center">센터 선택</a></li>
@@ -21,7 +24,7 @@ export default function GuidePage() {
           </ol>
         </nav>
         <Link className={styles.cta} href="/stops">정류장 찾아보기 <span aria-hidden="true">→</span></Link>
-      </header>
+      </div>
 
       <div className="content-stack policy-copy">
         <section id="guide-center">

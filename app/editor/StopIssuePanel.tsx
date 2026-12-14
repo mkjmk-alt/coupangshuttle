@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import ShuttleIcon from '@/components/ShuttleIcon';
 import { formatCenterName, getCenterHomepage, matchesCenterSearch } from '@/utils/centerDisplay';
 import {
   getStopCoordinates, getStopIssues, getStopMapLinks, parseTime, readCoordinatePair,
@@ -14,6 +15,7 @@ const labels = {
   time: '시각 오류',
   link: '지도 링크 불일치',
 };
+const issueIcons = { missing: 'pin', invalid: 'map', time: 'clock', link: 'out' } as const;
 const categories = Object.keys(labels) as StopIssue[];
 const pageSize = 6;
 const button = 'min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40';
@@ -128,7 +130,21 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
         <p className="break-keep text-sm leading-6 text-slate-600">
           한 정류장 기록에 오류가 여러 개면 한 줄로 묶습니다. 수정 후 상단의 <strong>변경 사항 저장</strong>을 눌러 주세요.
         </p>
+        <div className="issue-stats" aria-label="오류 유형" role="group">
+          {categories.map(type => (
+            <button key={type} aria-pressed={category === type} onClick={() => {
+              setCategory(category === type ? 'all' : type);
+              setPage(0);
+            }}>
+              <ShuttleIcon name={issueIcons[type]} />
+              <span>{labels[type]}</span>
+              <strong>{scoped.filter(row => row.issues.includes(type)).length}<small>건</small></strong>
+            </button>
+          ))}
+        </div>
         <div className="flex flex-col gap-2 sm:flex-row">
+          <button className={(category === 'all' ? primary : button) + ' shrink-0'} aria-pressed={category === 'all'}
+            onClick={() => { setCategory('all'); setPage(0); }}>전체 {scoped.length}</button>
           <select aria-label="오류 센터 선택" className={field + ' sm:max-w-64'} value={center}
             onChange={event => { setCenter(event.target.value); setPage(0); }}>
             <option value="">전체 센터</option>
@@ -140,16 +156,6 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
           <button className={button + ' shrink-0'} onClick={() => { setSearch(''); setCenter(''); setCategory('all'); setPage(0); }}>
             필터 초기화
           </button>
-        </div>
-        <div className="flex flex-wrap gap-2" aria-label="오류 유형" role="group">
-          {(['all', ...categories] as const).map(type => (
-            <button key={type} aria-pressed={category === type} onClick={() => { setCategory(type); setPage(0); }}
-              className={category === type ? primary : button}>
-              {type === 'all' ? '전체' : labels[type]} <span className="ml-1 tabular-nums">
-                {type === 'all' ? scoped.length : scoped.filter(row => row.issues.includes(type)).length}
-              </span>
-            </button>
-          ))}
         </div>
         {undoable && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-900">

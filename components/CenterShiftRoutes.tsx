@@ -20,10 +20,13 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
 
   return (
     <section aria-label="근무조별 노선" className="center-shift-item center-shift-picker">
-      <label htmlFor="center-shift">근무조 선택</label>
-      <select id="center-shift" className="premium-input" value={selected.shift} onChange={(event) => { setChoice(event.target.value); setQuery(''); }}>
-        {shifts.map(({ shift }) => <option key={shift} value={shift}>{shift}</option>)}
-      </select>
+      <h2>근무조별 노선</h2>
+      <div role="group" aria-label="근무조 선택" className="center-filters">
+        {shifts.map(({ shift }) => (
+          <button type="button" key={shift} aria-pressed={selected.shift === shift}
+            onClick={() => { setChoice(shift); setQuery(''); }}>{shift}</button>
+        ))}
+      </div>
       <div className="center-route-search">
         <input type="search" className="premium-input" aria-label="노선명 검색" placeholder="노선명 검색"
           value={query} onChange={(event) => setQuery(event.target.value)} />

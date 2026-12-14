@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import FaqList from './FaqList';
 
 export const metadata: Metadata = {
   title: '자주 묻는 질문 | 물류센터 셔틀맵',
@@ -37,7 +38,7 @@ const questions = [
   },
   {
     question: '저장한 노선은 어디에서 볼 수 있나요?',
-    answer: '지도와 정류장 안내의 ‘저장한 노선’에서 확인하세요. 저장 목록은 이 기기의 현재 브라우저에만 남습니다. 다른 기기에서는 시간표 링크를 열어 다시 저장해 주세요.',
+    answer: '화면 상단의 ‘저장한 노선’에서 확인하세요. 저장 목록은 이 기기의 현재 브라우저에만 남습니다. 다른 기기에서는 시간표 링크를 열어 다시 저장해 주세요.',
     href: '/',
     label: '지도에서 저장한 노선 보기',
   },
@@ -79,20 +80,7 @@ export default function FaqPage() {
         <p>노선과 정류장을 찾을 때 자주 묻는 내용을 모았습니다.</p>
       </header>
 
-      <section className="faq-list" aria-label="자주 묻는 질문 목록">
-        {questions.map((item) => (
-          <details key={item.question}>
-            <summary>{item.question}</summary>
-            <p>
-              {item.answer}
-              <br />
-              <Link className="inline-flex min-h-11 items-center font-bold text-[var(--primary-dark)] underline underline-offset-4" href={item.href}>
-                {item.label}
-              </Link>
-            </p>
-          </details>
-        ))}
-      </section>
+      <FaqList questions={questions} />
 
       <section className="faq-followup">
         <h2>답을 찾지 못했다면</h2>

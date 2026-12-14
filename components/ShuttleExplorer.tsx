@@ -4,7 +4,8 @@ import { useCallback, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { DataUpdatePill } from './DataFreshness';
-import { getCenterRouteUrl } from '../utils/centerDisplay';
+import ShuttleIcon from './ShuttleIcon';
+import { formatCenterName, getCenterHomepage, getCenterRouteUrl } from '../utils/centerDisplay';
 import './route-flow.css';
 import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
@@ -83,6 +84,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
   const [data, setData] = useState<ShuttleData | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [wideMap, setWideMap] = useState(false);
   const [focus, setFocus] = useState<{ stops: ShuttleStop[]; number: number } | null>(null);
   const [dataVersion, setDataVersion] = useState('');
   const [usesCenterFiles, setUsesCenterFiles] = useState(false);
@@ -258,7 +260,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     if (!data) return [];
     return Object.keys(data).map(key => ({
       code: key,
-      name: data[key].center?.name || key
+      name: formatCenterName(data[key].center?.name || key, key)
     })).sort((a, b) => a.name.localeCompare(b.name, 'ko-KR', { numeric: true }));
   }, [data]);
 
@@ -422,14 +424,14 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     const colorIndex = compareMode
       ? compareList.findIndex((item) => item.fcCode === stop.fcCode &&
           (item.shift === '전체' || item.shift === stop.shift) && item.route === stop.route)
-      : routeList.indexOf(stop.route);
+      : 0;
     return {
       ...stop,
       number: index + 1,
       coordinates: getStopCoordinates(stop.Latitude, stop.Longitude),
-      color: getRouteColor(stop.route, Math.max(colorIndex, 0)),
+      color: getRouteColor(stop.route, compareMode ? Math.max(colorIndex, 0) : 0),
     };
-  }), [stopsForResults, compareMode, compareList, routeList]);
+  }), [stopsForResults, compareMode, compareList]);
 
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
     const coordinates = stop.coordinates;
@@ -451,7 +453,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
   function focusOnMap(number: number) {
     setFocus({ stops: mapStops, number });
-    document.getElementById('route-map-title')?.scrollIntoView({ block: 'center' });
+    document.querySelector('.route-map-canvas')?.scrollIntoView({ block: 'center' });
   }
 
   function focusInList(number: number | null) {
@@ -485,136 +487,90 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
   return (
     <div className="route-explorer">
-      <section className="premium-card route-search-card">
-        <div>
-            <div className="route-search-heading">
-                <h2>노선 찾기</h2>
-                {selectedFC && (
-                    <a 
-                        href={`https://coufc.coupang.com/${selectedFC.toLowerCase()}/shuttle`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 px-5 py-2.5 bg-white border border-slate-200 rounded-2xl text-[11px] font-black text-slate-500 hover:text-indigo-600 hover:border-indigo-100 hover:shadow-md transition-all uppercase tracking-wider"
-                    >
-                        <svg className="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                        </svg>
-                        센터 공식 셔틀 안내
-                    </a>
-                )}
-            </div>
-            
-            <div className="route-search-fields">
-                <div className="group space-y-3">
-                    <label htmlFor="shuttle-center" className="route-field-label text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em] ml-1">1. 물류센터</label>
-                    <div className="relative">
-                        <select 
-                        id="shuttle-center"
-                        className="premium-input appearance-none pr-12 cursor-pointer"
-                        value={selectedFC}
-                        onChange={(e) => {
-                            setSelectedFC(e.target.value);
-                            setFailedCenter('');
-                            setSelectedShift(null);
-                            setSelectedRoute('');
-                        }}
-                        >
-                        <option value="">조회할 물류센터를 선택하세요</option>
-                        {fcList.map(fc => (
-                            <option key={fc.code} value={fc.code}>{fc.name}</option>
-                        ))}
-                        </select>
-                        <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-indigo-500 transition-colors">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
-                        </div>
-                    </div>
-                </div>
-
-                <div hidden={!selectedFC} className="group space-y-3">
-                    <label htmlFor="shuttle-shift" className="route-field-label text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em] ml-1">2. 근무조</label>
-                    <div className="relative">
-                        <select 
-                        id="shuttle-shift"
-                        className="premium-input appearance-none pr-12 cursor-pointer disabled:bg-slate-50 disabled:text-slate-300 disabled:border-slate-100"
-                        value={selectedShift}
-                        disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
-                        onChange={(e) => {
-                            setSelectedShift(e.target.value);
-                            setSelectedRoute('');
-                        }}
-                        >
-                        {shiftList.map(shift => (
-                            <option key={shift} value={shift}>{shift}</option>
-                        ))}
-                        <option value="">모든 근무조</option>
-                        </select>
-                        <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-indigo-500 transition-colors">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
-                        </div>
-                    </div>
-                </div>
-
-                <div hidden={!selectedFC} className="group space-y-3">
-                    <div className="flex justify-between items-center px-1">
-                        <label htmlFor="shuttle-route" className="route-field-label text-[10px] font-black text-indigo-500 uppercase tracking-[0.2em]">3. 노선</label>
-                        {selectedFC && selectedRoute && (
-                          <button
-                            onClick={handleAddToCompare}
-                            className="text-[10px] font-black text-indigo-600 hover:text-indigo-800 transition-colors uppercase tracking-wider flex items-center gap-1 cursor-pointer"
-                          >
-                            노선 비교함에 추가
-                          </button>
-                        )}
-                    </div>
-                    <div className="relative">
-                        <select 
-                        id="shuttle-route"
-                        className="premium-input appearance-none pr-12 cursor-pointer disabled:bg-slate-50 disabled:text-slate-300 disabled:border-slate-100"
-                        value={selectedRoute}
-                        disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
-                        onChange={(e) => setSelectedRoute(e.target.value)}
-                        >
-                        {routeList.map(route => (
-                            <option key={route} value={route}>{route}</option>
-                        ))}
-                        </select>
-                        <div className="absolute right-5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-indigo-500 transition-colors">
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" /></svg>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {(centerLoading || centerLoadError) && (
-              <div
-                className={`mt-5 rounded-xl px-4 py-3 text-xs font-bold ${
-                  centerLoadError
-                    ? 'bg-red-50 text-red-600 border border-red-100'
-                    : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
-                }`}
-                role="status"
-              >
-                {centerLoadError || '선택한 센터의 노선 정보를 불러오고 있습니다.'}
-                {centerLoadError && <button className="route-retry" onClick={() => setFailedCenter('')}>다시 시도</button>}
-              </div>
-            )}
-            <RouteShortcuts
-              centers={data}
-              current={!compareMode && !centerLoading && !centerLoadError && selectedShift && selectedRoute
-                ? { center: selectedFC, shift: selectedShift, route: selectedRoute } : undefined}
-              onSelect={({ center, shift, route }) => {
-                setCompareMode(false);
-                setFailedCenter('');
-                setSelectedFC(center);
-                setSelectedShift(shift);
-                setSelectedRoute(route);
-              }}
-            />
-            <div className="route-source">
-              <DataUpdatePill reviewedAt={reviewedAt} />
-              <p>비공식 안내 · 탑승 전 센터의 최신 공지를 확인하세요.</p>
-            </div>
+      <form className="route-search-card" aria-label="노선 찾기" onSubmit={(event) => {
+        event.preventDefault();
+        setCompareMode(false);
+        document.getElementById('route-results')?.scrollIntoView({ block: 'start' });
+      }}>
+        <div className="route-search-fields">
+          <label>
+            <ShuttleIcon name="center" />
+            <span>물류센터</span>
+            <select id="shuttle-center" required value={selectedFC} onChange={(event) => {
+              setSelectedFC(event.target.value);
+              setFailedCenter('');
+              setSelectedShift(null);
+              setSelectedRoute('');
+            }}>
+              <option value="">센터 선택</option>
+              {fcList.map((fc) => <option key={fc.code} value={fc.code}>{fc.name}</option>)}
+            </select>
+            <ShuttleIcon name="down" />
+          </label>
+          <label>
+            <ShuttleIcon name="clock" />
+            <span>근무조</span>
+            <select id="shuttle-shift" value={selectedShift}
+              disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
+              onChange={(event) => {
+                setSelectedShift(event.target.value);
+                setSelectedRoute('');
+              }}>
+              {shiftList.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
+              <option value="">{selectedFC ? '모든 근무조' : '근무조 선택'}</option>
+            </select>
+            <ShuttleIcon name="down" />
+          </label>
+          <label>
+            <ShuttleIcon name="route" />
+            <span>노선</span>
+            <select id="shuttle-route" value={selectedRoute}
+              disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
+              onChange={(event) => setSelectedRoute(event.target.value)}>
+              {!routeList.length && <option value="">{selectedFC && !centerLoading ? '노선 없음' : '노선 선택'}</option>}
+              {routeList.map((route) => <option key={route} value={route}>{route}</option>)}
+            </select>
+            <ShuttleIcon name="down" />
+          </label>
+          <button type="submit" disabled={centerLoading || Boolean(centerLoadError)}>
+            <ShuttleIcon name="search" />노선 찾기
+          </button>
         </div>
-      </section>
+      </form>
+      {(centerLoading || centerLoadError) && (
+        <div
+          className={`mt-5 rounded-xl px-4 py-3 text-xs font-bold ${
+            centerLoadError
+              ? 'bg-red-50 text-red-600 border border-red-100'
+              : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+          }`}
+          role="status"
+        >
+          {centerLoadError || '선택한 센터의 노선 정보를 불러오고 있습니다.'}
+          {centerLoadError && <button className="route-retry" onClick={() => setFailedCenter('')}>다시 시도</button>}
+        </div>
+      )}
+      <div id="route-results" className="route-results-bar">
+        <div>
+          <h2>{compareMode ? '노선 비교' : selectedRoute ? `${selectedRoute} 노선` : '노선 지도와 시간표'}</h2>
+          {selectedFC && !compareMode && <span className="shift-tag">
+            {selectedShift === '주간조' && <ShuttleIcon name="sun" />}{selectedShift || '모든 근무조'}
+          </span>}
+        </div>
+        <RouteShortcuts
+          centers={data}
+          onCompare={!compareMode && selectedFC && selectedRoute ? handleAddToCompare : undefined}
+          current={!compareMode && !centerLoading && !centerLoadError && selectedShift && selectedRoute
+            ? { center: selectedFC, shift: selectedShift, route: selectedRoute } : undefined}
+          onSelect={({ center, shift, route }) => {
+            setCompareMode(false);
+            setFailedCenter('');
+            setSelectedFC(center);
+            setSelectedShift(shift);
+            setSelectedRoute(route);
+          }}
+        />
+      </div>
 
       {/* 비교함 리스트 패널 */}
       {compareList.length > 0 && (
@@ -687,32 +643,39 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       )}
 
       {!selectedFC && !compareMode ? (
-        <section className="premium-card route-map-empty">
-          <h2>노선 지도와 시간표</h2>
+        <section className="route-map-empty">
+          <ShuttleIcon name="map" />
           <p>물류센터를 선택하면 정류장 위치와 탑승 순서가 표시됩니다.</p>
         </section>
       ) : (compareMode || (!centerLoading && !centerLoadError)) ? (
-        <div className="route-workspace">
+        <div className={wideMap ? 'route-workspace wide-map' : 'route-workspace'}>
           <section className="kakao-map-container route-map" aria-labelledby="route-map-title">
-            <div className="route-panel-heading">
+            <div className="sr-only">
               <h2 id="route-map-title">노선 지도</h2>
               <p>{compareMode ? `비교 중인 노선 ${compareList.length}개` : `${selectedShift || '모든 근무조'} · ${selectedRoute || '등록된 노선 없음'}`}</p>
             </div>
             <div className="route-map-canvas">
-              <KakaoMapWrapper stops={mapStops} focused={focusedNumber} onFocusStop={focusInList} />
+              <KakaoMapWrapper stops={mapStops} focused={focusedNumber} onFocusStop={focusInList}
+                connectStops={!compareMode && Boolean(selectedShift) && mapStops.length === timetable.length} />
+              {mapStops.length > 0 && process.env.NEXT_PUBLIC_KAKAO_APP_KEY && (
+                <button type="button" className="expand-map" aria-pressed={wideMap}
+                  aria-label={wideMap ? '지도 크기 복원' : '지도 크게 보기'} onClick={() => setWideMap(!wideMap)}>
+                  <ShuttleIcon name={wideMap ? 'collapse' : 'expand'} />
+                </button>
+              )}
             </div>
             {mapStops.length > 0 && mapStops.length < timetable.length && (
               <p className="route-position-note">위치 확인이 필요한 {timetable.length - mapStops.length}곳은 시간표에만 표시합니다.</p>
             )}
           </section>
-          <section className="premium-card route-timetable" aria-labelledby="route-timetable-title">
+          <section className="route-timetable" aria-labelledby="route-timetable-title">
             <div className="route-panel-heading">
               <div>
-                <h2 id="route-timetable-title">{compareMode ? '비교 노선 통합 시간표' : '정류장·운행 시각'}</h2>
-                <p>{stopsForResults.length}개 정류장 · {compareMode ? '운행 시각순' : '노선 순서순'}</p>
+                <h2 id="route-timetable-title">{compareMode ? '비교 노선 통합 시간표' : '정류장별 탑승 시각'} <span>{stopsForResults.length}</span></h2>
+                <p className="sr-only">{stopsForResults.length}개 정류장 · {compareMode ? '운행 시각순' : '노선 순서순'}</p>
               </div>
               {!compareMode && selectedRoute && (
-                <Link href={getCenterRouteUrl(selectedFC, selectedShift || 'all', selectedRoute)}>정류장 안내</Link>
+                <Link href={getCenterRouteUrl(selectedFC, selectedShift || 'all', selectedRoute)}>상세 보기 ›</Link>
               )}
             </div>
             {stopsForResults.length > 0 ? (
@@ -721,7 +684,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
                   <li key={`${stop.fcCode}-${stop.shift}-${stop.route}-${stop.number}`}
                     tabIndex={-1} id={`route-stop-${stop.number}`}
                     className={focusedNumber === stop.number ? 'is-focused' : undefined}>
-                    <span className="route-stop-number" style={{ borderColor: stop.color }}>{stop.number}</span>
+                    <span className="route-stop-number" style={{ borderColor: focusedNumber === stop.number ? undefined : stop.color }}>{stop.number}</span>
                     <span className="route-stop-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
                     <div>
                       <h3>{stop.Name}</h3>
@@ -732,7 +695,8 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
                       {(stop.Remarks || stop.Info) && <p className="stop-guide-note">{stop.Remarks || stop.Info}</p>}
                       {stop.coordinates ? (
                         <button type="button" className="route-focus" aria-pressed={focusedNumber === stop.number}
-                          onClick={() => focusOnMap(stop.number)}>지도에서 보기</button>
+                          aria-label={`${stop.number}번 ${stop.Name} 지도에서 보기`}
+                          onClick={() => focusOnMap(stop.number)} />
                       ) : <p>위치 확인 필요</p>}
                     </div>
                   </li>
@@ -742,6 +706,13 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
           </section>
         </div>
       ) : null}
+      <div className="route-source">
+        <DataUpdatePill reviewedAt={reviewedAt} />
+        <p>비공식 안내 · 탑승 전 센터의 최신 공지를 확인하세요.</p>
+        {selectedFC && <a href={`${getCenterHomepage(selectedFC)}/shuttle`} target="_blank" rel="noopener noreferrer">
+          센터 공식 셔틀 안내 <ShuttleIcon name="out" />
+        </a>}
+      </div>
       <CoupangBanner />
 
       {/* Ad Gate / Premium Lock Modal */}

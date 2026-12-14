@@ -297,7 +297,7 @@ export default function MapPreview({
           <Polyline
             path={routePath}
             strokeWeight={4}
-            strokeColor="#4f46e5"
+            strokeColor="#008873"
             strokeOpacity={0.72}
             strokeStyle="shortdash"
           />

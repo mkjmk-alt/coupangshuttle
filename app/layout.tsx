@@ -4,6 +4,7 @@ import Link from 'next/link';
 import CookieSettingsButton from '@/components/CookieSettingsButton';
 import PrivacyConsent from '@/components/PrivacyConsent';
 import SiteNavigation from '@/components/SiteNavigation';
+import { SavedRoutesButton } from '@/components/RouteShortcuts';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 
@@ -27,7 +28,7 @@ function Brand() {
   return (
     <Link href="/" className="brand-lockup" aria-label="물류센터 셔틀맵 홈">
       <span className="brand-mark">
-        <Image src="/shuttle-pastel.jpg" alt="" width={48} height={48} />
+        <Image src="/minibus.webp" alt="" width={48} height={48} unoptimized />
       </span>
       <span className="brand-name">
         물류센터 <em>셔틀맵</em>
@@ -44,32 +45,15 @@ export default function RootLayout({
   return (
     <html lang="ko" suppressHydrationWarning>
       <body className="app-shell antialiased selection:bg-[var(--blue-soft)] selection:text-[var(--ink)]">
-        <aside className="desktop-sidebar" aria-label="주요 메뉴">
-          <div className="sidebar-inner">
+        <header className="site-header">
+          <div className="header-inner">
             <Brand />
-
-            <div className="sidebar-intro">
-              <p className="eyebrow">셔틀 노선 안내</p>
-              <p>오늘의 이동을 조금 더 편하게 확인하세요.</p>
-            </div>
-
-            <SiteNavigation />
-
-            <div className="sidebar-note">
-              <span className="status-dot" aria-hidden="true" />
-              <div>
-                <strong>비공식 참고 서비스</strong>
-                <p>탑승 전 센터의 최신 공지를 확인해 주세요.</p>
-              </div>
-            </div>
+            <nav aria-label="주요 메뉴"><SiteNavigation /></nav>
+            <SavedRoutesButton />
           </div>
-        </aside>
+        </header>
 
         <div className="page-shell">
-          <header className="mobile-topbar">
-            <Brand />
-          </header>
-
           <div className="page-content">{children}</div>
 
           <footer className="site-footer">

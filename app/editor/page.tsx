@@ -1433,13 +1433,14 @@ function EditorContent() {
 
   if (authStatus === 'locked') {
     return (
-      <div className="max-w-5xl mx-auto min-h-[80vh] px-4 py-8 space-y-6">
+      <div className="mint-editor editor-login mx-auto min-h-[80vh] px-4 py-8 space-y-6">
         <div className="flex justify-center">
           <form
             onSubmit={handleLogin}
             className="w-full max-w-md bg-white border border-slate-100 rounded-[2rem] p-8 shadow-xl shadow-slate-100 space-y-6"
           >
             <div className="text-center space-y-3">
+              <span className="guide-art art-guide" aria-hidden="true" />
               <h1 className="text-2xl font-black text-slate-900 uppercase">관리자 로그인</h1>
               <p className="text-slate-500 text-sm font-medium tracking-tight">
                 서버에 설정된 관리자 키를 입력해주세요.
@@ -1492,11 +1493,11 @@ function EditorContent() {
   }
 
   return (
-    <div className="max-w-[1600px] mx-auto px-4 py-8 space-y-6">
+    <div className="mint-editor mx-auto py-6 space-y-6">
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white text-xl">🚀</div>
+          <div className="guide-art art-guide" aria-hidden="true" />
           <div>
             <h1 className="text-xl font-black text-slate-900 tracking-tight">셔틀 데이터 관리</h1>
             <div className="flex items-center gap-2 mt-0.5">
@@ -1510,7 +1511,7 @@ function EditorContent() {
                 onClick={() => setIsGuideOpen(true)}
                 className="px-5 py-2.5 bg-indigo-50 text-indigo-600 font-black text-[11px] rounded-xl hover:bg-indigo-100 transition-all uppercase font-sans flex items-center gap-1.5"
             >
-                ❓ 작업 가이드
+                작업 가이드
             </button>
             <button 
                 onClick={handleExportExcel}

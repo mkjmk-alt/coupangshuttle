@@ -19,6 +19,7 @@ export default function CentersPage() {
     <main className="policy-page content-page plain-content-page centers-page mx-auto max-w-6xl px-6 py-12 text-slate-800 md:py-20">
       <header>
         <h1>물류센터별 셔틀 정보</h1>
+        <p>센터별 근무조와 노선을 살펴보고 공식 홈페이지에서 공지를 확인하세요.</p>
       </header>
 
       <CenterDirectory items={centers}>

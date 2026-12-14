@@ -1,9 +1,10 @@
 @import "tailwindcss";
 @import "./pastel.css";
+@import "./mint.css";
 
 @theme {
   --font-sans: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif;
   --font-outfit: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', ui-sans-serif, system-ui, sans-serif;
-  --shadow-premium: 0 12px 34px rgba(59, 87, 121, 0.065);
-  --shadow-premium-hover: 0 16px 40px rgba(59, 87, 121, 0.09);
+  --shadow-premium: 0 12px 34px rgba(29, 84, 69, 0.065);
+  --shadow-premium-hover: 0 16px 40px rgba(29, 84, 69, 0.09);
 }

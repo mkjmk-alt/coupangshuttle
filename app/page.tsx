@@ -1,4 +1,5 @@
 import ShuttleExplorer from '@/components/ShuttleExplorer';
+import ShuttleIcon from '@/components/ShuttleIcon';
 import Link from 'next/link';
 import { readDataMetadata } from '@/utils/centerDirectory';
 
@@ -12,12 +13,19 @@ export default function Home() {
   const { lastUpdated = '' } = readDataMetadata();
 
   return (
-    <main className="home-page max-w-7xl mx-auto px-4 md:px-6 lg:px-12 overflow-x-hidden">
+    <main className="home-page">
       <header className="route-home-heading">
-        <h1>쿠팡 물류센터 <em>셔틀 노선</em></h1>
-        <p>근무할 센터를 선택해 정류장과 탑승 시각을 확인하세요.</p>
+        <span><ShuttleIcon name="bus" />쿠팡 물류센터</span>
+        <h1>오늘의 <em>셔틀 노선</em></h1>
+        <p>내가 탈 정류장과 탑승 시각을 확인해 보세요.</p>
       </header>
       <ShuttleExplorer reviewedAt={lastUpdated} />
+
+      <nav className="home-links" aria-label="셔틀 이용 바로가기">
+        <Link href="/stops"><span className="guide-art art-stop" /><strong>정류장 안내</strong>주소와 탑승 시간 확인</Link>
+        <Link href="/centers"><span className="guide-art art-center" /><strong>센터 안내</strong>센터별 노선과 홈페이지</Link>
+        <Link href="/guide"><span className="guide-art art-guide" /><strong>이용 가이드</strong>처음 타는 셔틀 이용법</Link>
+      </nav>
 
       <div className="home-guide-wrap">
         <section className="home-guide premium-card">
@@ -62,16 +70,12 @@ export default function Home() {
 
         <section className="home-resources premium-card" aria-labelledby="home-resources-title">
           <div>
-            <h2 id="home-resources-title">처음 이용할 때 읽어 보세요</h2>
+            <h2 id="home-resources-title">도움말과 데이터 안내</h2>
             <p className="guide-intro">
               조회 결과를 읽는 방법과 데이터가 바뀌는 기준을 간단히 안내합니다.
             </p>
           </div>
           <div className="resource-grid">
-            <Link href="/guide" className="resource-link">
-              <strong>셔틀 이용 가이드</strong>
-              <p>센터와 근무조를 선택하는 순서부터 확인하세요.</p>
-            </Link>
             <Link href="/faq" className="resource-link">
               <strong>자주 묻는 질문</strong>
               <p>시간이 달라졌거나 주소가 맞지 않을 때 참고하세요.</p>
@@ -79,10 +83,6 @@ export default function Home() {
             <Link href="/operations" className="resource-link">
               <strong>데이터 운영 정책</strong>
               <p>데이터 출처와 수정 기준을 확인하세요.</p>
-            </Link>
-            <Link href="/centers" className="resource-link">
-              <strong>센터별 정보</strong>
-              <p>센터 주소와 근무조별 노선 수를 먼저 확인하세요.</p>
             </Link>
             <Link href="/updates" className="resource-link">
               <strong>데이터 변경 이력</strong>
