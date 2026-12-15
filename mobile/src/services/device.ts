@@ -21,7 +21,7 @@ export async function getCurrentLocation(): Promise<LocationPoint> {
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
       (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
-      (error) => reject(new Error(error.message || '현재 위치를 확인하지 못했습니다.')),
+      reject,
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
     );
   });

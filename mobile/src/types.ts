@@ -42,3 +42,12 @@ export type NearbyStop = ShuttleStop & {
   distanceMeters: number;
   sourceIndex: number;
 };
+
+export type Selection = Pick<SavedRoute, 'centerCode' | 'shift' | 'route'>;
+export type DisplayStop = ShuttleStop & {
+  Shift?: string;
+  'Route Name'?: string;
+  Order?: number;
+  compare?: SavedRoute;
+  color?: string;
+};

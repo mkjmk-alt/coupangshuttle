@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const appSource = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const appSource = (await Promise.all(['App', 'Timetable', 'ShuttleMap', 'RoutePicker'].map(name =>
+  readFile(new URL(`../src/${name}.tsx`, import.meta.url), 'utf8')
+))).join('\n');
 
 test('mobile app exposes the four planned tabs and route comparison', () => {
   for (const label of ['지도', '정류장', '내 셔틀', '더보기']) {
