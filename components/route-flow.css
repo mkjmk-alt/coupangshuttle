@@ -168,7 +168,7 @@
 .route-explorer { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
 .route-search-card {
   position: relative;
-  margin: -49px 28px 13px;
+  margin: 12px 28px 13px;
   padding: 17px 18px;
   border: 1px solid var(--line);
   background: white;
@@ -327,7 +327,7 @@
   .route-home-heading em { display: block; }
   .route-home-heading p { display: none; }
   .route-explorer { gap: 12px; }
-  .route-search-card { margin: -15px 0 8px; padding: 16px 12px 12px; border-radius: 16px; }
+  .route-search-card { margin: 12px 0 8px; padding: 16px 12px 12px; border-radius: 16px; }
   .route-search-fields { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 13px; }
   .route-search-fields label { padding-left: 9px; margin-right: 10px; row-gap: 2px; }
   .route-search-fields label:nth-child(3) { grid-column: 1/-1; margin: 0; padding: 12px 10px 0 0; border: 0; border-top: 1px solid var(--soft-line); }

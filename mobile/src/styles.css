@@ -111,7 +111,7 @@ main { padding-block: 14px calc(var(--bar) + 24px); }
 .compact h1 { font-size: 23px; }
 .compact p { font-size: 12px; }
 .chooser { padding-inline: 14px; box-shadow: 0 5px 15px #0e4b3510; }
-.hero + .chooser { margin: -20px 0 0; position: relative; }
+.hero + .chooser { margin-top: 12px; }
 .chooser button, .choice, .saved-open { width: 100%; text-align: left; justify-content: flex-start; gap: 11px; }
 .center-choice { padding-block: 13px; }
 .chooser button > .icon, .saved-open > .icon, .menu button .icon:last-child { margin-left: auto; color: #65807d; width: 18px; }
