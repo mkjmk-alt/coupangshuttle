@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  collectQualityWarnings, getDataFreshness, getStopCoordinates, getStopIssues, getStopMapLinks,
+  collectQualityWarnings, findNewTimingIssue, getDataFreshness, getSpeedInfo, getStopCoordinates, getStopIssues, getStopMapLinks,
   readCoordinatePair, summarizeCenter, withStopMapLinks,
 } from '../utils/dataSummary.ts';
 import {
@@ -98,6 +98,28 @@ assert.ok(corrected.naver.endsWith('/37.1,127.2'));
 assert.equal(getStopMapLinks({ Name: '도착', Latitude: '', Longitude: '' }), null);
 
 const regular = fixture.shifts.주간조.정상노선[0];
+const late = { ...regular, Time: '07:30' };
+const early = { ...regular, Time: '06:23' };
+const unconfirmed = { ...regular, Time: '' };
+assert.deepEqual(findNewTimingIssue([late, early], [early, late]), { index: 1, reason: 'time-order' });
+assert.deepEqual(findNewTimingIssue([unconfirmed], [early]), { index: 0, reason: 'time' });
+assert.equal(findNewTimingIssue([{ ...unconfirmed, Address: '주소 보완' }], [unconfirmed]), null);
+assert.equal(findNewTimingIssue([late, early], [late, early]), null);
+assert.equal(findNewTimingIssue([{ ...late, Time: '23:55' }, { ...early, Time: '00:05' }], []), null);
+assert.equal(findNewTimingIssue([early, late], [late, early]), null);
+assert.deepEqual(getStopIssues(early, late), ['time-order']);
+assert.deepEqual(getStopIssues({ ...early, Longitude: '', Address: ' ' }, late),
+  ['time-order', 'missing', 'address']);
+assert.deepEqual(getStopIssues({ ...regular, Address: 'None' }), ['address']);
+assert.deepEqual(getStopIssues({ ...regular, Time: '00:05' }, { ...regular, Time: '23:55' }), []);
+assert.deepEqual(collectQualityWarnings({ shifts: { 심야조: {
+  야간: [{ ...regular, Time: '23:55' }, { ...regular, Time: '00:05' }],
+} } }), []);
+assert.ok(collectQualityWarnings({ center: { address: '' } }).some(w => w.code === 'missing-center-address'));
+assert.equal(getSpeedInfo(late, early).timeDiff, -67);
+assert.equal(getSpeedInfo(late, { ...early, Latitude: '' }).timeDiff, -67);
+assert.equal(getSpeedInfo({ ...late, Time: '23:55' }, { ...early, Time: '00:05' }).timeDiff, 10);
+assert.equal(getSpeedInfo(late, { ...early, Time: '10:2_' }), null);
 assert.deepEqual(getStopIssues(regular), []);
 assert.deepEqual(getStopIssues({ ...regular, Latitude: ' ', Longitude: '' }), ['missing']);
 assert.deepEqual(getStopIssues({ ...regular, Latitude: '' }), ['missing']);

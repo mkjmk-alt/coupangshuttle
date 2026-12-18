@@ -11,6 +11,7 @@ import {
   ALL_SHIFTS,
   filterGuideStops,
   getGuideStops,
+  getTimetableNotice,
   readStopGuideFilters,
   resolveStopGuideFilters,
   type GuideShuttleData,
@@ -118,7 +119,7 @@ export default function StopGuide() {
       .sort((a, b) => a.name.localeCompare(b.name, 'ko-KR', { numeric: true }));
   }, [data]);
 
-  const { activeShift, activeRoute, shiftList, routeList, shiftOption, routeOption } = useMemo(
+  const { activeShift, activeRoute, shiftList, routeList, shiftOption, routeOption, unavailable } = useMemo(
     () => resolveStopGuideFilters(selectedCenter, selectedShift, selectedRoute),
     [selectedCenter, selectedShift, selectedRoute],
   );
@@ -128,6 +129,7 @@ export default function StopGuide() {
     [activeRoute, activeShift, selectedCenter, selectedFC],
   );
 
+  const notice = getTimetableNotice(selectedStops);
   const visibleStops = useMemo(() => {
     const filtered = filterGuideStops(selectedStops, searchQuery);
     if (sortMode === 'name') {
@@ -138,9 +140,6 @@ export default function StopGuide() {
 
   const selectedCenterName = selectedFC ? data?.[selectedFC]?.center?.name || selectedFC : '';
 
-  const unavailable = Boolean(selectedCenter && (
-    (selectedShift && selectedShift !== shiftOption) || (selectedRoute && selectedRoute !== routeOption)
-  ));
   const showFilters = filtersOpen || !selectedCenter || unavailable;
 
   useEffect(() => {
@@ -318,6 +317,7 @@ export default function StopGuide() {
         </div>
         {!showResults || unavailable ? null : selectedStops.length > 0 ? (
           <>
+            {notice && <p className="stop-guide-note" role="note">{notice}</p>}
             <div className="stop-guide-tools">
               <label className="stop-guide-search">
                 <span className="sr-only">정류장 검색</span>

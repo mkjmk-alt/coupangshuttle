@@ -1,11 +1,13 @@
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DisplayStop } from './types';
 import { formatDistance } from './services/nearbyStops';
-import { displayName, matches } from './services/routeView.mjs';
-import { openDirections, openExternal } from './services/device';
+import { displayName, matches, stopNotice, timetableSwipe } from './services/routeView.mjs';
+import { openDirections } from './services/device';
+import { stopPhotoUrl } from './services/stopPhoto.mjs';
 import { shuttleCoordinates } from './services/mapProvider.mjs';
 import { Sheet } from './RoutePicker';
 import { Icon } from './Icon';
+import StopPhotoViewer from './StopPhotoViewer';
 
 export function filterStops(stops: DisplayStop[], query: string) {
   if (!query.trim()) return stops;
@@ -32,7 +34,8 @@ export function Timetable({ stops, onPick, showRoute = false, limit = 40 }: {
               <strong>{stop.Name}</strong>
               {showRoute && <small className="tag">{label(stop)}</small>}
               <small>{stop.Address || '주소 미등록'}</small>
-              {!shuttleCoordinates(stop.Latitude, stop.Longitude) && <small className="warning">위치 확인 필요</small>}
+              {(stopNotice(stop) || !shuttleCoordinates(stop.Latitude, stop.Longitude)) &&
+                <small className="warning">{stopNotice(stop) || '위치 확인 필요'}</small>}
               {typeof stop.distanceMeters === 'number' && <small className="distance">{formatDistance(stop.distanceMeters)}</small>}
             </span>
             <time>{stop.Time || '미확인'}</time>
@@ -47,15 +50,61 @@ export function Timetable({ stops, onPick, showRoute = false, limit = 40 }: {
   </>;
 }
 
+export function TimetablePanel({ stops, single, comparing, open, onChange, onPick, locationNote }: {
+  stops: DisplayStop[]; single: boolean; comparing: boolean; open: boolean;
+  onChange: (open: boolean) => void; onPick: (stops: DisplayStop[]) => void; locationNote: ReactNode;
+}) {
+  const start = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const first = stops[0]?.Time;
+  const last = stops[stops.length - 1]?.Time;
+
+  return <section className="timetable-panel">
+    <button className="timetable-handle" aria-controls="map-timetable" aria-expanded={open}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        swiped.current = false;
+        start.current = event.clientY;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerCancel={() => { start.current = null; }}
+      onPointerUp={event => {
+        if (!event.isPrimary || start.current === null) return;
+        const next = timetableSwipe(start.current, event.clientY);
+        start.current = null;
+        if (next !== null) {
+          swiped.current = true;
+          onChange(next);
+        }
+      }}
+      onClick={event => {
+        if (!swiped.current || event.detail === 0) onChange(!open);
+        swiped.current = false;
+      }}>
+      <Icon name="clock" />
+      <strong>{comparing ? '시간순 비교' : '정류장 시간표'} <em>{stops.length}곳</em></strong>
+      {single && first && last && stops.length > 1 && <span>{first} – {last}</span>}
+      <Icon name="chevron" />
+    </button>
+    <div id="map-timetable" inert={!open}>
+      {locationNote}
+      <Timetable stops={stops} onPick={onPick} showRoute={!single} />
+      {single && !locationNote && stops.length > 1 && <p className="inline-note">점선은 정류장 순서를 표시하며 실제 주행 경로와 다를 수 있어요.</p>}
+      <p className="disclaimer"><Icon name="info" />탑승 전 소속 센터의 최신 공지를 확인하세요.</p>
+    </div>
+  </section>;
+}
+
 export function StopSheet({ items, onDismiss, onSelect, onShare, onCopy, onRoute }: {
   items: DisplayStop[]; onDismiss: () => void; onSelect: (items: DisplayStop[]) => void;
   onShare: (stop: DisplayStop) => void; onCopy: (stop: DisplayStop) => void; onRoute: (stop: DisplayStop) => void;
 }) {
+  const [showPhoto, setShowPhoto] = useState(false);
   if (items.length > 1) return <Sheet title={`이 위치의 정류장 · ${items.length}곳`} onDismiss={onDismiss}>
     <div className="sheet-scroll"><Timetable key={items.length} stops={items} showRoute onPick={onSelect} /></div>
   </Sheet>;
   const stop = items[0];
-  const photo = stop['Image URL'];
+  const photo = stopPhotoUrl(stop['Image URL']);
   const valid = shuttleCoordinates(stop.Latitude, stop.Longitude);
   const note = stop.Remarks || stop.Info;
   const diagnostic = note && /위치이상|좌표 없음|간격 너무 멂|현실 불가능한 속도|센터와 너무 멂/.test(note);
@@ -70,12 +119,16 @@ export function StopSheet({ items, onDismiss, onSelect, onShare, onCopy, onRoute
       </details> : note && <p className="stop-note">{note}</p>}
       <div className="stop-tools">
         {stop.Address && <button onClick={() => onCopy(stop)}><Icon name="copy" />주소 복사</button>}
-        <button onClick={() => openDirections(stop)}><Icon name="external" />{valid ? '지도 열기' : '지도 검색'}</button>
+        {stopNotice(stop) !== '운행 확인 필요' &&
+          <button onClick={() => openDirections(stop)}><Icon name="external" />{valid ? (stopNotice(stop) ? '참고 위치 보기' : '지도 열기') : '지도 검색'}</button>}
         <button onClick={() => onShare(stop)}><Icon name="share" />공유</button>
-        {typeof photo === 'string' && photo.startsWith('https://coufc.coupang.com/api/file/') &&
-          <button onClick={() => openExternal(photo)}><Icon name="photo" />정류장 사진</button>}
+        {photo && <button aria-haspopup="dialog" onClick={() => setShowPhoto(true)}>
+          <Icon name="photo" />정류장 사진
+        </button>}
       </div>
       <button className="primary" onClick={() => onRoute(stop)}><Icon name="route" />이 노선 지도 보기</button>
     </div>
+    {showPhoto && photo && <StopPhotoViewer key={photo} src={photo} name={stop.Name}
+      time={stop.Time} onDismiss={() => setShowPhoto(false)} />}
   </Sheet>;
 }

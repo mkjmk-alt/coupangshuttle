@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { displayName, matches, canZoomToBoarding, canCompareBoarding, clusterStops, locationFailureMessage } from '../src/services/routeView.mjs';
+import { displayName, matches, mapFitPadding, timetableSwipe, clusterStops, locationFailureMessage, stopNotice } from '../src/services/routeView.mjs';
 
 test('center labels strip only matching codes and searches accept spaced or reordered terms', () => {
   assert.equal(displayName('경기광주5센터 (KKW5)', 'kkw5'), '경기광주5센터');
@@ -10,11 +10,12 @@ test('center labels strip only matching codes and searches accept spaced or reor
   assert.equal(matches('왕십리 성수', '왕십리역'), false);
 });
 
-test('boarding zoom excludes only a clearly marked final destination', () => {
-  const stops = ['왕십리역', '성수역', '도착: 쿠팡 ANS4'].map(Name => ({ Name }));
-  assert.equal(canZoomToBoarding(stops), true);
-  assert.equal(canZoomToBoarding(stops.slice(0, 2)), false);
-  assert.equal(canZoomToBoarding(stops.reverse()), false);
+test('timetable handle ignores tap jitter and opens only on a deliberate upward swipe', () => {
+  assert.equal(timetableSwipe(600, 600), null);
+  assert.equal(timetableSwipe(600, 581), null);
+  assert.equal(timetableSwipe(600, 619), null);
+  assert.equal(timetableSwipe(600, 580), true);
+  assert.equal(timetableSwipe(600, 620), false);
 });
 
 test('overlapping pins group across cell boundaries and split on zoom, even for negative pixels', () => {
@@ -24,17 +25,6 @@ test('overlapping pins group across cell boundaries and split on zoom, even for 
   assert.deepEqual(clusterStops([], v => v), []);
 });
 
-test('comparison fits boarding areas only when each route has a distinct final stop', () => {
-  const rows = ['A', 'B'].flatMap(id => ['첫차', '다음', '도착: 센터'].map((Name, index) => ({
-    Name, Order: index + 1, compare: { id }, Shift: '주간',
-  }))).reverse();
-  const originalOrder = rows.map(stop => stop.Name);
-  assert.equal(canCompareBoarding(rows), true);
-  assert.deepEqual(rows.map(stop => stop.Name), originalOrder);
-  assert.equal(canCompareBoarding(rows.slice(1)), false);
-  assert.equal(canCompareBoarding([{ Name: '일반 정류장' }]), false);
-});
-
 test('location timeout, permission and service errors suggest different next steps', () => {
   assert.match(locationFailureMessage('OS-PLUG-GLOC-0010'), /초과/);
   assert.equal(locationFailureMessage(3), locationFailureMessage('OS-PLUG-GLOC-0010'));
@@ -42,4 +32,22 @@ test('location timeout, permission and service errors suggest different next ste
   assert.equal(locationFailureMessage(1), locationFailureMessage('OS-PLUG-GLOC-0003'));
   assert.match(locationFailureMessage('OS-PLUG-GLOC-0007'), /위치 서비스/);
   assert.doesNotMatch(locationFailureMessage(undefined), /권한/);
+});
+
+test('full route still fits on short screens after rotation', () => {
+  for (const [width, height] of [[320, 421], [390, 650], [576, 112], [700, 186], [844, 239]]) {
+    const { top, bottom, left, right } = mapFitPadding(width, height);
+    assert.ok(width > left + right);
+    assert.ok(height > top + bottom);
+    assert.ok(left >= 24 && left <= 42);
+    assert.ok(top >= 24 && top <= 42);
+    if (height < 250) assert.ok(right >= Math.min(width * 0.49, 410) + 20);
+  }
+});
+
+test('boarding warnings distinguish planned services, landmarks and unknown services', () => {
+  assert.equal(stopNotice({ 'Route Name': '개봉부천_(운행예정)' }), '운행 예정 · 참고 위치');
+  assert.equal(stopNotice({ Remarks: '운행 확인 필요 · 노선 미확인' }), '운행 확인 필요');
+  assert.equal(stopNotice({ Remarks: '참고 위치 · 다른 노선 기준입니다.' }), '참고 위치');
+  assert.equal(stopNotice({ Remarks: '하차 전용', 'Route Name': '수원' }), '');
 });

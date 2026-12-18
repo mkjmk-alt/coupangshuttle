@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { chooseMapProvider, createKakaoMapsLoader, locateStops, shuttleCoordinates } from './services/mapProvider.mjs';
-import { canCompareBoarding, canZoomToBoarding, clusterStops, isDestination } from './services/routeView.mjs';
-import { Icon } from './Icon';
+import { clusterStops, mapFitPadding } from './services/routeView.mjs';
 import type { DisplayStop } from './types';
 
 const apiKey = (import.meta.env.VITE_KAKAO_APP_KEY || '').trim();
@@ -11,7 +10,6 @@ const loadKakao = createKakaoMapsLoader(window, document);
 type Point = { lat: number; lng: number; stop: DisplayStop };
 type ViewProps = {
   points: Point[];
-  fit: Point[];
   single: boolean;
   onPick: (stops: DisplayStop[]) => void;
 };
@@ -27,20 +25,26 @@ function pin(group: Point[], single: boolean) {
   return { node, title };
 }
 
-function LeafletView({ points, fit, single, onPick }: ViewProps) {
+function LeafletView({ points, single, onPick }: ViewProps) {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!element.current) return;
-    const map = L.map(element.current, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
-    L.control.zoom({ position: 'topright', zoomInTitle: '확대', zoomOutTitle: '축소' }).addTo(map);
+    const map = L.map(element.current, { zoomControl: false, zoomSnap: 0.25 });
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
     const bounds = (list: Point[]) => L.latLngBounds(list.map(p => [p.lat, p.lng]));
+    const fitGroup = (group: Point[], maxZoom: number) => {
+      const size = map.getSize();
+      const { left, top, right, bottom } = mapFitPadding(size.x, size.y);
+      map.fitBounds(bounds(group), {
+        paddingTopLeft: [left, top], paddingBottomRight: [right, bottom], animate: false, maxZoom,
+      });
+    };
     const fitMap = () => {
       map.invalidateSize({ pan: false });
-      map.fitBounds(bounds(fit), { paddingTopLeft: [25, 78], paddingBottomRight: [79, 38], maxZoom: 15, animate: false });
+      fitGroup(points, 15);
     };
     fitMap();
     if (single && points.length > 1) {
@@ -62,7 +66,7 @@ function LeafletView({ points, fit, single, onPick }: ViewProps) {
         marker.on('click', () => {
           const zoom = map.getZoom();
           if (group.length > 1 && zoom < map.getMaxZoom() && !bounds(group).getNorthEast().equals(bounds(group).getSouthWest())) {
-            map.fitBounds(bounds(group), { paddingTopLeft: [25, 78], paddingBottomRight: [79, 38], maxZoom: Math.min(zoom + 4, 19), animate: false });
+            fitGroup(group, Math.min(zoom + 4, 19));
             if (map.getZoom() <= zoom) map.setView([group[0].lat, group[0].lng], zoom + 1);
           } else onPick(group.map(p => p.stop));
         });
@@ -73,13 +77,15 @@ function LeafletView({ points, fit, single, onPick }: ViewProps) {
     const resize = new ResizeObserver(fitMap);
     resize.observe(element.current);
     return () => { resize.disconnect(); map.remove(); };
-  }, [points, fit, single, onPick]);
+  }, [points, single, onPick]);
 
   return <div className="map-canvas" ref={element} aria-label="정류장 지도" />;
 }
 
 type Bounds = { extend(position: object): void };
 type KakaoInstance = {
+  setCenter(position: object): void;
+  setLevel(level: number): void;
   setBounds(bounds: Bounds, top: number, right: number, bottom: number, left: number): void;
   getProjection(): { pointFromCoords(position: object): { x: number; y: number } };
   relayout(): void;
@@ -98,7 +104,7 @@ type KakaoMaps = {
 };
 
 function KakaoView(props: ViewProps) {
-  const { points, fit, single, onPick } = props;
+  const { points, single, onPick } = props;
   const element = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
 
@@ -111,13 +117,18 @@ function KakaoView(props: ViewProps) {
     void loadKakao(apiKey).then((maps: KakaoMaps) => {
       if (cancelled) return;
       const pos = (p: Point) => new maps.LatLng(p.lat, p.lng);
-      const map = new maps.Map(target, { center: pos(fit[0]), level: 4 });
+      const map = new maps.Map(target, { center: pos(points[0]), level: 4 });
       const fitMap = () => {
         map.relayout();
-        if (fit.length === 1) return;
+        if (points.length === 1) {
+          map.setLevel(4);
+          map.setCenter(pos(points[0]));
+          return;
+        }
         const bounds = new maps.LatLngBounds();
-        fit.forEach(p => bounds.extend(pos(p)));
-        map.setBounds(bounds, 78, 32, 45, 32);
+        points.forEach(p => bounds.extend(pos(p)));
+        const { left, top, right, bottom } = mapFitPadding(target.clientWidth, target.clientHeight);
+        map.setBounds(bounds, top, right, bottom, left);
       };
       fitMap();
       const path = single && points.length > 1 ? new maps.Polyline({
@@ -154,7 +165,7 @@ function KakaoView(props: ViewProps) {
       cleanup?.();
       target.replaceChildren();
     };
-  }, [points, fit, single, onPick, failed]);
+  }, [points, single, onPick, failed]);
 
   if (failed) return <LeafletView {...props} />;
   return <>
@@ -167,29 +178,12 @@ export function ShuttleMap({ stops, single, onPick }: {
   stops: DisplayStop[]; single: boolean; onPick: (stops: DisplayStop[]) => void;
 }) {
   const points = useMemo(() => locateStops(stops, shuttleCoordinates), [stops]);
-  const complete = single && points.length === stops.length;
-  const boarding = useMemo(() => points.length === stops.length &&
-    (single ? canZoomToBoarding(stops) : canCompareBoarding(stops)), [points, stops, single]);
-  const container = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<{ points: Point[]; boarding: boolean } | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const { boardingOnly, fit } = useMemo(() => {
-    const boardingOnly = boarding && (view?.points !== points || view.boarding);
-    return { boardingOnly, fit: boardingOnly ? points.filter(p => !isDestination(p.stop)) : [...points] };
-  }, [points, boarding, view]);
-  useEffect(() => {
-    if (expanded) container.current?.scrollIntoView({ block: 'start' });
-  }, [expanded]);
   const Provider = chooseMapProvider(apiKey) === 'kakao' ? KakaoView : LeafletView;
-  if (!points.length) return <p className="inline-note">지도에 표시할 위치 정보가 없습니다. 시간표에서 정류장을 확인하세요.</p>;
-  return <div ref={container} className={expanded ? 'map-box expanded' : 'map-box'}>
-    <Provider points={points} fit={fit} single={complete} onPick={onPick} />
-    <div className="map-controls">
-      <button aria-label={expanded ? '지도 크기 복원' : '지도 크게 보기'} onClick={() => setExpanded(!expanded)}>
-        <Icon name={expanded ? 'collapse' : 'expand'} />
-      </button>
-      {boarding && <button aria-pressed={boardingOnly} onClick={() => setView({ points, boarding: true })}>탑승지</button>}
-      <button aria-pressed={!boardingOnly && boarding} onClick={() => setView({ points, boarding: false })}>전체 보기</button>
-    </div>
+  if (!points.length) return <p className="map-empty" role="status">
+    {stops.length ? '지도에 표시할 위치 정보가 없습니다. 아래 시간표에서 정류장을 확인하세요.'
+      : '선택한 조건에 맞는 정류장이 없습니다. 상단에서 근무조와 노선을 다시 선택해 주세요.'}
+  </p>;
+  return <div className="map-box">
+    <Provider points={points} single={single && points.length === stops.length} onPick={onPick} />
   </div>;
 }

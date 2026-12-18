@@ -55,6 +55,82 @@ test('accepts a center card with route stop arrays', () => {
   assert.equal(validateCenterCard(centerPayload, 'KKW1').code, 'KKW1');
 });
 
+test('a missing center address does not disable a published timetable', () => {
+  const card = { ...centerPayload, code: 'INC34', center: { name: '인천34센터', address: '' } };
+  assert.equal(validateCenterCard(card, 'INC34').shifts.주간조.광주1[0].Time, '07:00');
+});
+
+test('an empty route cannot hide other published routes, but an empty download is not a center', () => {
+  const center = { ...centerPayload, shifts: { 주간조: { ...centerPayload.shifts.주간조, 운휴: [] } } };
+  assert.equal(validateCenterCard(center, 'KKW1').shifts.주간조.광주1.length, 1);
+  assert.throws(() => validateCenterCard(indexPayload.centers.KKW1, 'KKW1'));
+});
+
+test('a late device write cannot replace a more recent timetable', async () => {
+  const storage = createStorage();
+  const write = storage.set;
+  let entered;
+  let release;
+  const pending = new Promise(resolve => { entered = resolve; });
+  const pause = new Promise(resolve => { release = resolve; });
+  storage.set = async (key, value) => {
+    if (JSON.parse(value).version === 'old') {
+      entered();
+      await pause;
+    }
+    await write(key, value);
+  };
+  const repo = new DataRepository({ storage, fetcher: async () => jsonResponse(centerPayload) });
+  const old = repo.loadCenter('KKW1', 'old');
+  await pending;
+  const current = repo.loadCenter('KKW1', 'current');
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  await Promise.all([old, current]);
+  const offline = new DataRepository({ storage, fetcher: async () => jsonResponse(null, 503) });
+  assert.equal((await offline.loadCenter('KKW1')).version, 'current');
+});
+
+test('an index with missing or contradictory center metadata cannot replace a usable index', () => {
+  for (const centers of [{}, { KKW1: null }, { ANS4: indexPayload.centers.KKW1 },
+    { KKW1: { ...indexPayload.centers.KKW1, center: { name: 3 } } }]) {
+    assert.throws(() => validateIndexPayload({ version: 'new', centers }));
+  }
+});
+
+for (const [name, broken] of [
+  ['wrong center', { ...centerPayload, code: 'ANS4' }],
+  ['empty center', { ...centerPayload, shifts: {} }],
+  ['null stop', { ...centerPayload, shifts: { 주간조: { 광주1: [null] } } }],
+  ['broken stop text', { ...centerPayload, shifts: { 주간조: { 광주1: [{ Name: '역', Time: '07:00', Address: {} }] } } }],
+  ['other center in stop', { ...centerPayload, shifts: { 주간조: { 광주1: [{ Name: '역', Time: '07:00', 'Center (EN)': 'ANS4' }] } } }],
+]) {
+  test(`protects the last good center copy against ${name}`, async () => {
+    let data = centerPayload;
+    const repo = new DataRepository({ storage: createStorage(), fetcher: async () => jsonResponse(data) });
+    await repo.loadCenter('KKW1', 'abc');
+    data = broken;
+    const result = await repo.loadCenter('KKW1', 'def');
+    assert.equal(result.source, 'cache');
+    assert.equal(result.version, 'abc');
+    data = null;
+    assert.deepEqual((await repo.loadCenter('KKW1')).data, centerPayload);
+  });
+}
+
+test('storage write failures do not replace fresh network results with stale results', async () => {
+  const storage = createStorage();
+  const repo = new DataRepository({ storage, fetcher: async url =>
+    jsonResponse(url.includes('shuttle_index') ? indexPayload : centerPayload) });
+  await repo.loadCenter('KKW1', 'old');
+  storage.set = async () => { throw new Error('Disk full'); };
+  const result = await repo.loadCenter('KKW1', 'new');
+  assert.equal(result.source, 'network');
+  assert.equal(result.version, 'new');
+  assert.equal(result.cacheWriteFailed, true);
+  assert.equal((await repo.loadIndex()).source, 'network');
+});
+
 test('loads a center from the network and returns the cached copy offline', async () => {
   let calls = 0;
   const storage = createStorage();
@@ -164,4 +240,52 @@ test('keeps the last valid index available when a refresh fails', async () => {
   assert.equal(result.source, 'cache');
   assert.equal(result.data.version, 'abc123');
   assert.equal(result.data.centers.KKW1.center.name, '광주1센터 (KKW1)');
+});
+
+test('refreshes distinct comparison centers and labels cached and unavailable ones separately', async () => {
+  const storage = createStorage();
+  const prime = new DataRepository({ storage, fetcher: async () => jsonResponse(centerPayload) });
+  await prime.loadCenter('KKW1', 'old');
+  const calls = [];
+  const repo = new DataRepository({ storage, fetcher: async url => {
+    calls.push(url);
+    return url.includes('KKW5')
+      ? jsonResponse({ ...centerPayload, code: 'KKW5' })
+      : jsonResponse(null, 503);
+  } });
+  assert.equal(typeof repo.loadCenters, 'function');
+  const result = await repo.loadCenters(['KKW1', 'KKW5', 'KKW1', 'INC34'], 'new');
+  assert.equal(result.KKW1.source, 'cache');
+  assert.equal(result.KKW1.version, 'old');
+  assert.equal(result.KKW5.source, 'network');
+  assert.equal(result.KKW5.version, 'new');
+  assert.equal(result.INC34.source, 'error');
+  assert.deepEqual(calls.sort(), ['/data/centers/INC34.json?v=new', '/data/centers/KKW1.json?v=new', '/data/centers/KKW5.json?v=new']);
+});
+
+test('cancelling a comparison never reports missing centers', async () => {
+  const repo = new DataRepository({ storage: createStorage(), fetcher: async () => jsonResponse(centerPayload) });
+  const controller = new AbortController();
+  assert.equal(typeof repo.loadCenters, 'function');
+  const pending = repo.loadCenters(['KKW1', 'INC34'], 'new', controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+});
+
+test('a stalled center falls back to its cache without losing the comparison', async () => {
+  const storage = createStorage();
+  await new DataRepository({ storage, fetcher: async () => jsonResponse(centerPayload) }).loadCenter('KKW1', 'old');
+  const repo = new DataRepository({ storage, timeoutMs: 15, fetcher: async (url, { signal }) => {
+    if (url.includes('KKW5')) return jsonResponse({ ...centerPayload, code: 'KKW5' });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve(jsonResponse(centerPayload)), 120);
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+  } });
+  const loaded = await repo.loadCenters(['KKW1', 'KKW5'], 'recent');
+  assert.equal(loaded.KKW1.source, 'cache');
+  assert.equal(loaded.KKW5.source, 'network');
 });

@@ -17,10 +17,11 @@ def load_json(path, fallback):
         return json.load(file)
 
 
-def write_json(path, value):
+def write_json(path, value, *, compact=False):
     temp_path = path.with_suffix(path.suffix + ".tmp")
     with temp_path.open("w", encoding="utf-8", newline="\n") as file:
-        json.dump(value, file, ensure_ascii=False, indent=2)
+        options = {"separators": (",", ":")} if compact else {"indent": 2}
+        json.dump(value, file, ensure_ascii=False, **options)
         file.write("\n")
     os.replace(temp_path, path)
 
@@ -236,7 +237,7 @@ def apply_queue(root):
             *reversed(new_entries),
             *existing_entries,
         ][:MAX_CHANGE_LOG_ENTRIES]
-        write_json(data_path, data)
+        write_json(data_path, data, compact=True)
         write_json(manual_path, manual)
         write_json(meta_path, metadata)
         write_json(changelog_path, change_log)

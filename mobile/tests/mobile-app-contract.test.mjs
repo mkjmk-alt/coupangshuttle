@@ -21,3 +21,24 @@ test('mobile app includes offline, nearby, share and stop utility actions', () =
   assert.match(appSource, /지도 열기/);
   assert.match(appSource, /공유/);
 });
+
+test('the fixed map fits routes automatically without a manual reset control', async () => {
+  const map = await readFile(new URL('../src/ShuttleMap.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(map, /전체 보기|>탑승지<|지도 크게 보기|scrollIntoView|onReset|fitRef/);
+  assert.match(map, /fitGroup\(points, 15\)/);
+  assert.match(map, /map\.setBounds\(bounds,/);
+});
+
+test('the timetable expands independently of the map', () => {
+  assert.match(appSource, /aria-controls="map-timetable" aria-expanded=/);
+  assert.match(appSource, /id="map-timetable" inert=/);
+});
+
+test('all tabs share the same bottom bar and only CSS applies iOS safe areas', async () => {
+  const [config, css] = await Promise.all(['capacitor.config.ts', 'src/styles.css'].map(path =>
+    readFile(new URL(`../${path}`, import.meta.url), 'utf8')
+  ));
+  assert.match(config, /contentInset:\s*['"]never['"]/);
+  assert.match(css, /\.bottom-nav\s*\{[^}]*height:\s*var\(--bar\)/);
+  assert.doesNotMatch(css, /\.map-mode\s+\.bottom-nav|\.map-mode\s*\{[^}]*--bar:/);
+});

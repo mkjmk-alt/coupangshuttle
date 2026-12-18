@@ -91,3 +91,16 @@ test('domestic shuttle positions skip placeholder pins while retaining valid sto
   ];
   assert.deepEqual(locateStops(stops, shuttleCoordinates), [{ stop: stops[2], lat: 35.12, lng: 129.12 }]);
 });
+
+test('full route keeps destinations across centers without discarding unmapped timetable rows', async () => {
+  const { locateStops, shuttleCoordinates } = await import('../src/services/mapProvider.mjs');
+  const rows = [
+    { Name: '역 앞', Latitude: 37.4, Longitude: 127.5 },
+    { Name: '확인 필요', Latitude: 0, Longitude: 0 },
+    { Name: '도착: A센터', Latitude: 37.8, Longitude: 126.7 },
+    { Name: '도착: B센터', Latitude: 35.7, Longitude: 128.3 },
+  ];
+  const mapped = locateStops(rows, shuttleCoordinates);
+  assert.deepEqual(mapped.map(p => p.stop), [rows[0], rows[2], rows[3]]);
+  assert.equal(rows.length, 4);
+});

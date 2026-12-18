@@ -1,3 +1,70 @@
+import { resolveRouteName } from '../../../shared/routeNames.mjs';
+
+export function routeKey({ centerCode, shift, route }) {
+  return `${centerCode}::${shift}::${route}`;
+}
+
+// Resolve old names in memory. Reading an index never rewrites device storage.
+/**
+ * @template {import('../types').Selection} T
+ * @param {import('../types').ShuttleIndex | null} index
+ * @param {T} selection
+ * @returns {T}
+ */
+export function resolveSelection(index, selection) {
+  if (!selection.route) return selection;
+  const shifts = index?.centers[selection.centerCode]?.shifts;
+  if (!shifts) return selection;
+  const routes = selection.shift ? Object.keys(shifts[selection.shift] ?? {})
+    : [...new Set(Object.values(shifts).flatMap(group => Object.keys(group)))];
+  const route = resolveRouteName(routes, selection.route);
+  if (!route || route === selection.route) return selection;
+  const result = { ...selection, route };
+  return 'id' in selection ? { ...result, id: routeKey(result) } : result;
+}
+
+/**
+ * @param {import('../types').ShuttleIndex | null} index
+ * @param {import('../types').SavedRoute[]} routes
+ */
+export function resolveSavedRoutes(index, routes) {
+  const seen = new Set();
+  return routes.map(item => resolveSelection(index, item)).filter(item => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
+export function stopNotice(stop) {
+  const note = stop.Remarks || stop.Info || '';
+  if (/^운행 확인 필요/.test(note)) return '운행 확인 필요';
+  if (/운행\s*예정/.test(stop['Route Name'] || '') || /^운행 예정/.test(note)) return '운행 예정 · 참고 위치';
+  return note.includes('참고 위치') ? '참고 위치' : '';
+}
+
+export function restoreSavedRoutes(raw) {
+  if (raw == null) return { routes: [], skipped: false };
+  let items;
+  try { items = JSON.parse(raw); } catch { items = null; }
+  if (!Array.isArray(items)) return { routes: [], skipped: true };
+  const routes = [];
+  const seen = new Set();
+  for (const item of items) {
+    if (!item || typeof item.centerCode !== 'string' || !/^[A-Za-z0-9_-]+$/.test(item.centerCode)
+      || typeof item.shift !== 'string' || typeof item.route !== 'string' || !item.route.trim()) continue;
+    const id = routeKey(item);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    routes.push({
+      id, centerCode: item.centerCode, shift: item.shift, route: item.route,
+      centerName: typeof item.centerName === 'string' && item.centerName.trim() ? item.centerName : item.centerCode,
+      savedAt: typeof item.savedAt === 'string' ? item.savedAt : '',
+    });
+  }
+  return { routes, skipped: items.length !== routes.length };
+}
+
 /** Keep the full code searchable but avoid repeating it in a narrow label. */
 export function displayName(value, code) {
   const name = String(value || code).trim();
@@ -12,26 +79,22 @@ export function matches(query, ...fields) {
   return normalize(query).trim().split(/\s+/).every(term => haystack.includes(term));
 }
 
-export function isDestination(stop) {
-  return /^도착\s*[:：]/.test(stop.Name);
+// Leave room for pin edges, map attribution and the landscape timetable.
+export function mapFitPadding(width, height) {
+  const side = width >= 540 && height < 400 ? Math.min(width * 0.49, 410) : 0;
+  return {
+    top: Math.min(side ? 26 : 42, Math.floor(height * 0.28)),
+    bottom: Math.min(side ? 42 : 52, Math.floor(height * 0.4)),
+    left: 42,
+    right: side ? Math.ceil(side) + 26 : 42,
+  };
 }
 
-export function canZoomToBoarding(stops) {
-  return stops.length > 2 && isDestination(stops[stops.length - 1]) && !stops.slice(0, -1).some(isDestination);
-}
-
-// Comparison rows are in time order. Reconstruct each route before checking
-// its last stop, keeping the entire map if any destination is ambiguous.
-export function canCompareBoarding(stops) {
-  const routes = new Map();
-  for (const stop of stops) {
-    if (!stop.compare) return false;
-    const key = JSON.stringify([stop.compare.id, stop.Shift]);
-    if (!routes.has(key)) routes.set(key, []);
-    routes.get(key).push(stop);
-  }
-  return routes.size > 1 && [...routes.values()].every(route =>
-    canZoomToBoarding(route.sort((a, b) => a.Order - b.Order)));
+// Only gestures starting on the handle affect the panel. Ignore small movements
+// so the native button click can handle taps and keyboard activation.
+export function timetableSwipe(startY, endY) {
+  const distance = endY - startY;
+  return Math.abs(distance) < 20 ? null : distance < 0;
 }
 
 // Map positions are projected to pixels at the current zoom. Check adjacent

@@ -1,3 +1,6 @@
+import { resolveRouteName } from '../shared/routeNames.mjs';
+import { passengerStops } from '../shared/passengerStops.mjs';
+
 export interface GuideStopRecord {
   Name: string;
   Time: string;
@@ -19,6 +22,7 @@ export interface GuideCenterCard {
 export type GuideShuttleData = Record<string, GuideCenterCard>;
 
 export interface GuideStop extends GuideStopRecord {
+  timeNeedsCheck?: boolean;
   shift: string;
   route: string;
   routeIndex: number;
@@ -28,6 +32,21 @@ export interface GuideStop extends GuideStopRecord {
 
 export const ALL_SHIFTS = '__all_shifts__';
 export const ALL_ROUTES = '__all_routes__';
+
+export function getTimetableNotice(stops: { route?: string; Remarks?: string; Info?: string; timeNeedsCheck?: boolean }[]) {
+  const notices = new Set<string>();
+  for (const stop of stops) {
+    const note = stop.Remarks || stop.Info || '';
+    if (stop.timeNeedsCheck) notices.add('1분 간격으로 등록된 퇴근 시각은 센터 공지에서 확인해 주세요.');
+    if (note.startsWith('운행 확인 필요')) notices.add('운행 확인 필요 · 시각과 위치가 불완전합니다.');
+    if (/운행\s*예정/.test(stop.route || '') || note.startsWith('운행 예정')) {
+      notices.add('운행 예정 노선의 지도 위치는 참고용입니다. 운행 시작일과 승차 지점을 센터 공지에서 확인해 주세요.');
+    }
+  }
+  if (notices.size) return [...notices].join(' ');
+  return stops.some(stop => (stop.Remarks || stop.Info || '').includes('참고 위치'))
+    ? '일부 정류장은 참고 위치입니다. 정류장 사진과 센터 공지에서 실제 탑승 지점을 확인해 주세요.' : '';
+}
 
 const SHIFT_PRIORITY: Record<string, number> = {
   주간조: 1,
@@ -62,25 +81,28 @@ export function resolveStopGuideFilters(
   });
 
   const validShift = selectedShift !== null && shiftList.includes(selectedShift);
+  const routeNames = [...new Set(Object.values(shifts).flatMap(routes => Object.keys(routes)))];
+  const requested = resolveRouteName(validShift ? Object.keys(shifts[selectedShift]) : routeNames, selectedRoute);
   const allShifts = selectedShift === ALL_SHIFTS || (
     selectedShift === null &&
-    (selectedRoute === ALL_ROUTES || (
-      selectedRoute !== null &&
-      Object.values(shifts).some((routes) => Object.hasOwn(routes, selectedRoute))
-    ))
+    (requested === ALL_ROUTES || (requested !== null && routeNames.includes(requested)))
   );
   const activeShift = allShifts ? '' : (validShift ? selectedShift : shiftList[0] || '');
   const routeList = activeShift
     ? Object.keys(shifts[activeShift]).sort(compareNames)
-    : [...new Set(Object.values(shifts).flatMap((routes) => Object.keys(routes)))].sort(compareNames);
+    : routeNames.sort(compareNames);
 
   const allRoutes = selectedRoute === ALL_ROUTES || (
     selectedRoute === null && (validShift || selectedShift === ALL_SHIFTS)
   );
-  const validRoute = selectedRoute !== null && routeList.includes(selectedRoute);
-  const activeRoute = allRoutes ? '' : (validRoute ? selectedRoute : routeList[0] || '');
+  const validRoute = requested !== null && routeList.includes(requested);
+  const activeRoute = allRoutes ? '' : (validRoute ? requested : routeList[0] || '');
+  const unavailable = Boolean(center && (
+    (selectedShift && !allShifts && !validShift) || (selectedRoute && !allRoutes && !validRoute)
+  ));
 
   return {
+    unavailable,
     shiftList,
     routeList,
     activeShift,
@@ -110,7 +132,7 @@ export function getGuideStops(
     Object.entries(routes).forEach(([routeName, routeStops]) => {
       if (selectedRoute && routeName !== selectedRoute) return;
 
-      routeStops.forEach((stop, index) => {
+      passengerStops(shiftName, routeStops).forEach((stop, index) => {
         stops.push({
           ...stop,
           shift: shiftName,

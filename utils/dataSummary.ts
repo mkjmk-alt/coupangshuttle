@@ -19,6 +19,7 @@ export interface DataFreshness {
 }
 
 export type QualityWarningCode =
+  | 'missing-center-address'
   | 'missing-name'
   | 'missing-address'
   | 'placeholder'
@@ -82,6 +83,37 @@ function isPlaceholder(value: unknown): boolean {
   return PLACEHOLDER_VALUES.has(textValue(value).toLocaleLowerCase('ko-KR'));
 }
 
+export function hasAddress(value: unknown) {
+  const address = textValue(value);
+  return !!address && !isPlaceholder(address) && !/^address not available$/i.test(address);
+}
+
+// Only a late-evening departure followed by an early-morning stop is a midnight crossing.
+function elapsedMinutes(first: number, second: number) {
+  return second - first + (first >= 18 * 60 && second < 6 * 60 ? 1440 : 0);
+}
+
+type TimedStop = { Name?: unknown; Time?: unknown };
+
+// The editor can correct an address on a route with a pre-existing unknown time.
+// It may not introduce an invalid time or a newly reversed pair.
+export function findNewTimingIssue(stops: TimedStop[], previous: TimedStop[]) {
+  const unchanged = (i: number) => !!previous[i] && stops[i].Name === previous[i].Name
+    && stops[i].Time === previous[i].Time;
+  for (let index = 0; index < stops.length; index++) {
+    const time = parseTime(stops[index].Time);
+    if (time === null) {
+      if (!unchanged(index)) return { index, reason: 'time' };
+      continue;
+    }
+    const before = parseTime(stops[index - 1]?.Time);
+    if (before !== null && elapsedMinutes(before, time) < 0 && !(unchanged(index - 1) && unchanged(index))) {
+      return { index, reason: 'time-order' };
+    }
+  }
+  return null;
+}
+
 function parseCoordinate(value: unknown, limit: number): number | null {
   if (typeof value === 'string') {
     const trimmed = value.trim();
@@ -110,9 +142,10 @@ export function getStopMapLinks(stop: { Name: string; Latitude?: unknown; Longit
   };
 }
 
-export type StopIssue = 'missing' | 'invalid' | 'time' | 'link';
+export type StopIssue = 'missing' | 'invalid' | 'time' | 'time-order' | 'link' | 'address';
 
 interface ReviewStop {
+  Address?: string;
   Latitude: string;
   Longitude: string;
   Time: string;
@@ -130,9 +163,30 @@ export function storedMapPoint(url: string | undefined) {
   return latitude === null || longitude === null ? null : { latitude, longitude };
 }
 
-export function getStopIssues(stop: ReviewStop): StopIssue[] {
+export function getSpeedInfo(previous: ReviewStop, stop: ReviewStop) {
+  const first = parseTime(previous.Time);
+  const second = parseTime(stop.Time);
+  if (first === null || second === null) return null;
+  const timeDiff = elapsedMinutes(first, second);
+  // Preserve the order warning even when we cannot calculate a distance.
+  if (timeDiff < 0) return { timeDiff, dist: 0, speed: 0 };
+  const a = getStopCoordinates(previous.Latitude, previous.Longitude);
+  const b = getStopCoordinates(stop.Latitude, stop.Longitude);
+  if (!a || !b) return null;
+  const rad = Math.PI / 180;
+  const value = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
+    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad)
+    * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  const dist = 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+  return { timeDiff, dist, speed: timeDiff === 0 ? 999 : (dist / timeDiff) * 60 };
+}
+
+export function getStopIssues(stop: ReviewStop, previous?: ReviewStop): StopIssue[] {
   const issues: StopIssue[] = [];
-  if (parseTime(stop.Time) === null) issues.push('time');
+  const time = parseTime(stop.Time);
+  const before = parseTime(previous?.Time);
+  if (time === null) issues.push('time');
+  else if (before !== null && elapsedMinutes(before, time) < 0) issues.push('time-order');
   const point = getStopCoordinates(stop.Latitude, stop.Longitude);
   if (!textValue(stop.Latitude) || !textValue(stop.Longitude)) {
     issues.push('missing');
@@ -145,6 +199,7 @@ export function getStopIssues(stop: ReviewStop): StopIssue[] {
   })) {
     issues.push('link');
   }
+  if (!hasAddress(stop.Address)) issues.push('address');
   return issues;
 }
 
@@ -194,6 +249,9 @@ export function getDataFreshness(
 
 export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
   const warnings: QualityWarning[] = [];
+  if (data.center && !hasAddress(data.center.address)) {
+    warnings.push({ code: 'missing-center-address', message: '센터 대표 주소가 등록되지 않았습니다.' });
+  }
 
   for (const [shift, routes] of Object.entries(data.shifts ?? {})) {
     for (const [route, stops] of Object.entries(routes ?? {})) {
@@ -222,7 +280,7 @@ export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
         const time = parseTime(stop.Time);
         if (time === null) {
           warnings.push({ code: 'invalid-time', message: '운행 시각을 확인해 주세요.', shift, route, stopIndex: index });
-        } else if (previousTime !== null && time < previousTime) {
+        } else if (previousTime !== null && elapsedMinutes(previousTime, time) < 0) {
           warnings.push({ code: 'time-order', message: '같은 노선의 시간이 앞 정류장보다 빠릅니다.', shift, route, stopIndex: index });
         }
         if (time !== null) previousTime = time;

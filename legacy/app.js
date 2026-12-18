@@ -530,7 +530,7 @@ function setupEventListeners() {
                     .openPopup();
                 mapFlyTo([lat, lng], 15, { duration: 1 });
             },
-            (err) => {
+            () => {
                 alert('위치를 가져올 수 없습니다. 위치 권한을 허용해주세요.');
             },
             { enableHighAccuracy: true, timeout: 10000 }
@@ -572,15 +572,6 @@ function mapFlyToBounds(bounds, options = {}) {
     } else {
         map.flyToBounds(bounds, options);
     }
-}
-
-function minimizeMobileSheet() {
-    if (!isMobile()) return;
-    const sidebar = document.getElementById('sidebar');
-    sidebar.classList.add('minimized');
-    sidebar.classList.remove('expanded');
-    sidebar.classList.remove('collapsed');
-    updateMiniInfo();
 }
 
 function updateMiniInfo() {
@@ -650,7 +641,6 @@ function setupMobileBottomSheet() {
 function showAllCenters() {
     clearAll();
     const bounds = L.latLngBounds();
-    let count = 0;
 
     Object.keys(shuttleData).forEach(fcCode => {
         const fc = shuttleData[fcCode];
@@ -687,7 +677,6 @@ function showAllCenters() {
             });
 
         centerMarkers.push(marker);
-        count++;
     });
 
     mapFlyToBounds(bounds, { padding: [60, 60], duration: 1.2 });
@@ -707,8 +696,6 @@ function showMultiRoute(fcCodes, shiftFilter) {
     routeLayerGroups = [];
     activeRouteIndex = -1;
     let colorIndex = 0;
-    let totalStops = 0;
-    let allTimes = [];
 
     fcCodes.forEach(fcCode => {
         const fc = shuttleData[fcCode];
@@ -747,8 +734,6 @@ function showMultiRoute(fcCodes, shiftFilter) {
                 const color = ROUTE_COLORS[colorIndex % ROUTE_COLORS.length];
                 const routeIdx = routeLayerGroups.length;
                 colorIndex++;
-                totalStops += stops.length;
-                stops.forEach(s => { if (s.Time) allTimes.push(s.Time); });
 
                 // Draw polyline
                 const path = stops.map(s => [s.Latitude, s.Longitude]);
@@ -829,7 +814,6 @@ function showMultiRoute(fcCodes, shiftFilter) {
         });
     });
 
-    allTimes.sort();
     if (bounds.isValid()) mapFlyToBounds(bounds, { padding: [60, 60], duration: 1 });
 }
 
@@ -838,7 +822,7 @@ function toggleRouteHighlight(routeIdx) {
     const isDeselecting = activeRouteIndex === routeIdx;
 
     // Reset all routes
-    routeLayerGroups.forEach((rg, i) => {
+    routeLayerGroups.forEach(rg => {
         // Reset polyline
         rg.polyline.setStyle({
             opacity: isDeselecting ? 0.6 : 0.12,

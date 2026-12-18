@@ -8,7 +8,8 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   ios: {
-    contentInset: 'automatic',
+    // CSS accounts for safe areas on both fixed and scrollable tabs.
+    contentInset: 'never',
   },
 };
 

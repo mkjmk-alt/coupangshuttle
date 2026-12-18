@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { parseTime } from '@/utils/dataSummary';
+import { findNewTimingIssue } from '@/utils/dataSummary';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -148,7 +148,7 @@ function parseRoutePatches(value: unknown): RoutePatch[] | null {
       !Array.isArray(stops) ||
       stops.length > MAX_STOPS_PER_ROUTE ||
       !stops.every(isStop) ||
-      stops.some((stop) => parseTime(stop.Time) === null)
+      findNewTimingIssue(stops, previousStops)
     ) {
       return null;
     }
@@ -205,6 +205,44 @@ function getStopKey(stop: Stop): string {
   return `${String(stop.Order ?? '')}_${stop.Name ?? ''}`;
 }
 
+const locationFields = ['Latitude', 'Longitude', 'Address', 'Naver Map', 'Kakao Map'];
+const dependentFields = new Set([...locationFields, 'Distance (km)', 'Remarks']);
+
+// Keep this reconciliation consistent with scripts/shuttle_merger.py.
+function mergeStops(base: Stop[], update: Stop[], manual?: Stop[]) {
+  if (!manual) return update;
+  if (jsonEquals(update, base)) return manual;
+  const byKey = (stops: Stop[]) => new Map(stops.map(stop => [getStopKey(stop), stop]));
+  const original = byKey(base);
+  const edits = byKey(manual);
+  const combined = update.map(stop => {
+    const key = getStopKey(stop);
+    const before = original.get(key);
+    const edit = edits.get(key);
+    if (!before || !edit) return stop;
+    const moved = locationFields.some(field => before[field] !== stop[field]);
+    const merged: Stop = { ...stop };
+    for (const [field, value] of Object.entries(edit)) {
+      if (moved && dependentFields.has(field)) continue;
+      if (before[field] === stop[field] && before[field] !== value) merged[field] = value;
+    }
+    return merged;
+  });
+  const schedule = (stops: Stop[]) => stops.map(stop => [getStopKey(stop), stop.Time]);
+  if (!jsonEquals(schedule(base), schedule(update))) {
+    const merged = byKey(combined);
+    const splitEdit = base.some(stop => {
+      const key = getStopKey(stop);
+      const edit = edits.get(key);
+      return edit && edit.Time !== stop.Time && merged.get(key)?.Time !== edit.Time;
+    });
+    if (splitEdit || findNewTimingIssue(combined, update)) {
+      return combined.map((stop, i) => ({ ...stop, Time: update[i].Time }));
+    }
+  }
+  return combined;
+}
+
 function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData, current: ShuttleData): ShuttleData {
   const mergedData: ShuttleData = {};
 
@@ -229,18 +267,7 @@ function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData, 
         const baseStops = baseShifts[shift]?.[route] ?? [];
         const previousEdit = manualShifts[shift]?.[route];
         const manualStops = previousEdit && (current[fc]?.shifts?.[shift]?.[route] ?? previousEdit);
-        if (manualStops && jsonEquals(updateStops, baseStops)) {
-          finalRoutes[route] = manualStops;
-          continue;
-        }
-        const baseByKey = new Map(baseStops.map((stop) => [getStopKey(stop), stop]));
-        const manualByKey = new Map((manualStops ?? []).map((stop) => [getStopKey(stop), stop]));
-
-        finalRoutes[route] = updateStops.map((stop) => {
-          const key = getStopKey(stop);
-          if (!jsonEquals(baseByKey.get(key), stop)) return stop;
-          return manualByKey.get(key) ?? stop;
-        });
+        finalRoutes[route] = mergeStops(baseStops, updateStops, manualStops);
       }
       finalShifts[shift] = finalRoutes;
     }
@@ -460,6 +487,7 @@ async function getSha(path: string, token: string): Promise<string | undefined> 
 
 async function pushJson(path: string, data: JsonObject, message: string, token: string) {
   const sha = await getSha(path, token);
+  const compact = path === DATA_PATH || path === BASE_PATH || path === UPDATE_PATH;
   const response = await fetch(
     `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`,
     {
@@ -467,7 +495,7 @@ async function pushJson(path: string, data: JsonObject, message: string, token: 
       headers: githubHeaders(token),
       body: JSON.stringify({
         message,
-        content: encodeBase64(JSON.stringify(data, null, 2)),
+        content: encodeBase64(JSON.stringify(data, null, compact ? 0 : 2) + '\n'),
         sha,
         branch: BRANCH,
       }),

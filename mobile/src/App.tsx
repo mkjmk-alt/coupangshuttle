@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Icon, type IconName } from './Icon';
-import { RoutePicker, Search } from './RoutePicker';
+import { RoutePicker, Search, Sheet } from './RoutePicker';
 import { ShuttleMap } from './ShuttleMap';
-import { Timetable, StopSheet, filterStops } from './Timetable';
+import { Timetable, TimetablePanel, StopSheet, filterStops } from './Timetable';
 import { shuttleCoordinates } from './services/mapProvider.mjs';
-import { displayName, locationFailureMessage } from './services/routeView.mjs';
-import type { CenterCard, DisplayStop, SavedRoute, Selection, ShuttleIndex, TabId } from './types';
+import { displayName, locationFailureMessage, resolveSavedRoutes, restoreSavedRoutes, routeKey, stopNotice } from './services/routeView.mjs';
+import { useShuttleData, hasRoute } from './services/useShuttleData';
+import { passengerStops } from '../../shared/passengerStops.mjs';
+import type { CenterCard, DisplayStop, SavedRoute, Selection, TabId } from './types';
 import { DataRepository, LatestRequestTracker } from './services/dataRepository.mjs';
 import { copyText, getCurrentLocation, openExternal, shareContent } from './services/device';
 import { deviceStorage } from './services/storage';
@@ -16,13 +18,7 @@ import { buildWebUrl } from './services/shuttleLinks.mjs';
 const DATA_BASE_URL = import.meta.env.VITE_DATA_BASE_URL || 'https://coupangshuttle.pages.dev';
 const SAVED_ROUTES_KEY = 'mobile-saved-routes-v1';
 const LAST_SELECTION_KEY = 'mobile-last-selection-v1';
-const EMPTY_SELECTION: Selection = { centerCode: '', shift: '', route: '' };
-type Source = 'network' | 'cache';
-type CenterRequest = { code: string; version: string };
-type CenterResult =
-  | { request: CenterRequest; status: 'ready'; card: CenterCard; source: Source; syncedAt: string }
-  | { request: CenterRequest; status: 'error' };
-type SavedRoutesState = { routes: SavedRoute[]; needsWrite: boolean };
+type SavedRoutesState = { routes: SavedRoute[]; needsWrite: boolean; skipped?: boolean };
 type CompareItem = SavedRoute;
 const ROUTE_COLORS = ['#007a67', '#6e4db5', '#bb4d29', '#205ab1', '#a43868'];
 const TABS: [TabId, string, IconName][] = [
@@ -40,7 +36,7 @@ function flattenStops(card: CenterCard | null, shift: string, route: string) {
     if (shift && shiftName !== shift) return;
     Object.entries(routes).forEach(([routeName, routeStops]) => {
       if (route && routeName !== route) return;
-      routeStops.forEach((stop, index) => stops.push({
+      passengerStops(shiftName, routeStops).forEach((stop, index) => stops.push({
         ...stop,
         Shift: shiftName,
         'Route Name': routeName,
@@ -50,10 +46,6 @@ function flattenStops(card: CenterCard | null, shift: string, route: string) {
     });
   });
   return stops;
-}
-
-function routeKey(selection: Selection) {
-  return `${selection.centerCode}::${selection.shift}::${selection.route}`;
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -74,18 +66,12 @@ export default function App() {
   const repository = useMemo(() => new DataRepository({ baseUrl: DATA_BASE_URL, storage: deviceStorage }), []);
   const tracker = useMemo(() => new LatestRequestTracker(), []);
   const [activeTab, setActiveTab] = useState<TabId>('map');
-  const [index, setIndex] = useState<ShuttleIndex | null>(null);
-  const [indexSource, setIndexSource] = useState<Source | null>(null);
-  const [indexRequest, setIndexRequest] = useState(0);
-  const [settledIndexRequest, setSettledIndexRequest] = useState<number | null>(null);
-  const [indexFailed, setIndexFailed] = useState(false);
-  const [centerResult, setCenterResult] = useState<CenterResult | null>(null);
-  const [centerCache, setCenterCache] = useState<Record<string, CenterCard>>({});
+  const [mapSheet, setMapSheet] = useState<'routes' | 'timetable' | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [savedRoutesState, setSavedRoutesState] = useState<SavedRoutesState | null>(null);
   const [savedRoutesFailed, setSavedRoutesFailed] = useState(false);
   const savedRoutesWrite = useRef(Promise.resolve());
-  const [compareList, setCompareList] = useState<CompareItem[]>([]);
+  const [compareItems, setCompareList] = useState<CompareItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
   const [query, setQuery] = useState('');
   const [nearbyResult, setNearbyResult] = useState<{ stops: DisplayStop[]; rows: DisplayStop[] } | null>(null);
@@ -104,49 +90,20 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [activeTab]);
 
-  const indexLoading = settledIndexRequest !== indexRequest;
-  const selected = selection && index && Object.prototype.hasOwnProperty.call(index.centers, selection.centerCode) ? selection : EMPTY_SELECTION;
+  const {
+    index, selected, center, centers, error, indexLoading, centerLoading, refreshing,
+    offlineNote, writeFailed, needsReselection, synced, reload, compareList, comparing,
+  } = useShuttleData(repository, selection, compareItems, compareMode, setMessage);
+  const offline = !!offlineNote;
   const centerCode = selected.centerCode;
-  const centerRequest = useMemo<CenterRequest | null>(() => {
-    return index && centerCode ? { code: centerCode, version: index.version } : null;
-  }, [centerCode, index]);
-  const currentCenterResult = centerResult?.request === centerRequest ? centerResult : null;
-  const availableCenter = currentCenterResult?.status === 'ready' ? currentCenterResult : null;
-  const center = availableCenter?.card ?? null;
-  const centerLoading = centerRequest !== null && currentCenterResult === null;
-  const error = currentCenterResult?.status === 'error'
-    ? '선택한 센터 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
-    : !index && indexFailed && !indexLoading
-      ? '셔틀 자료를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.'
-      : '';
-  const savedRoutes = savedRoutesState?.routes ?? [];
-
-  useEffect(() => {
-    const controller = new AbortController();
-    repository.loadIndex(controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setIndex(result.data as ShuttleIndex);
-        setIndexSource(result.source as Source);
-        setIndexFailed(false);
-        setSettledIndexRequest(indexRequest);
-        if (indexRequest > 0) setMessage(result.source === 'network' ? '최신 자료를 확인했습니다.' : '오프라인 저장 자료를 표시하고 있습니다.');
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setIndexFailed(true);
-        setSettledIndexRequest(indexRequest);
-        if (indexRequest > 0) setMessage('새 자료를 확인하지 못했습니다.');
-      });
-    return () => controller.abort();
-  }, [indexRequest, repository]);
+  const mapActive = activeTab === 'map' && (!!centerCode || comparing);
+  const savedRoutes = useMemo(() => resolveSavedRoutes(index, savedRoutesState?.routes ?? []), [index, savedRoutesState]);
 
   useEffect(() => {
     let cancelled = false;
-    void readJson<SavedRoute[]>(SAVED_ROUTES_KEY, [])
-      .then((routes) => {
-        if (!Array.isArray(routes)) throw new Error('저장한 노선 자료 형식을 확인할 수 없습니다.');
-        if (!cancelled) setSavedRoutesState({ routes, needsWrite: false });
+    void deviceStorage.get(SAVED_ROUTES_KEY)
+      .then((raw) => {
+        if (!cancelled) setSavedRoutesState({ ...restoreSavedRoutes(raw), needsWrite: false });
       })
       .catch(() => {
         if (!cancelled) setSavedRoutesFailed(true);
@@ -162,28 +119,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!centerRequest) return;
-    const controller = new AbortController();
-    repository.loadCenter(centerRequest.code, centerRequest.version, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        const card = result.data as CenterCard;
-        setCenterResult({
-          request: centerRequest,
-          status: 'ready',
-          card,
-          source: result.source as Source,
-          syncedAt: result.savedAt || new Date().toISOString(),
-        });
-        setCenterCache((current) => ({ ...current, [centerRequest.code]: card }));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setCenterResult({ request: centerRequest, status: 'error' });
-      });
-    return () => controller.abort();
-  }, [centerRequest, repository]);
-
-  useEffect(() => {
     if (!selection) return;
     void deviceStorage.set(LAST_SELECTION_KEY, JSON.stringify(selection)).catch(() => {});
   }, [selection]);
@@ -197,10 +132,16 @@ export default function App() {
   }, [savedRoutesState]);
 
   useEffect(() => {
-    const listener = CapacitorApp.addListener('backButton', () => {
-      const sheet = document.querySelector('dialog[open]');
+    const listener = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+      // The photo viewer opens inside the stop detail dialog.
+      const dialogs = document.querySelectorAll('dialog[open]');
+      const sheet = dialogs[dialogs.length - 1];
       if (sheet) {
         sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+        return;
+      }
+      if (activeTab === 'map' && mapSheet) {
+        setMapSheet(null);
         return;
       }
       if (activeTab !== 'map') {
@@ -211,21 +152,28 @@ export default function App() {
         setUnmappedOnly(false);
         setQuery('');
         setActiveTab('map');
+      } else if (canGoBack) {
+        window.history.back();
+      } else {
+        void CapacitorApp.minimizeApp();
       }
-      else if (window.history.length > 1) window.history.back();
     });
     return () => { void listener.then((handle) => handle.remove()); };
-  }, [activeTab, tracker]);
+  }, [activeTab, mapSheet, tracker]);
 
   const stops = useMemo(() => flattenStops(center, selected.shift, selected.route), [center, selected.route, selected.shift]);
-  const compareStops = useMemo<DisplayStop[]>(() => {
-    if (!compareMode) return stops;
+  const displayStops = useMemo<DisplayStop[]>(() => {
+    if (!comparing) return needsReselection ? [] : stops;
     return compareList.flatMap((item, i) => {
-      const card = centerCache[item.centerCode] ?? null;
+      const card = centers[item.centerCode]?.data ?? null;
+      if (!hasRoute(index?.centers[item.centerCode], item)) return [];
       return flattenStops(card, item.shift, item.route).map((stop) => ({ ...stop, compare: item, color: ROUTE_COLORS[i] }));
     }).sort((a, b) => (a.Time || '99:99').padStart(5, '0').localeCompare((b.Time || '99:99').padStart(5, '0')));
-  }, [centerCache, compareList, compareMode, stops]);
-  const displayStops: DisplayStop[] = compareMode ? compareStops : stops;
+  }, [centers, index, compareList, comparing, stops, needsReselection]);
+  const hasTimetable = displayStops.length > 0;
+  const hasPlanned = displayStops.some(stop => stopNotice(stop).startsWith('운행 예정'));
+  const hasUnconfirmed = displayStops.some(stop => stopNotice(stop) === '운행 확인 필요');
+  const checkReturnTime = displayStops.some(stop => stop.timeNeedsCheck);
   const nearby = nearbyResult?.stops === displayStops ? nearbyResult.rows : null;
   const unmapped = useMemo(() => displayStops.filter(stop =>
     !shuttleCoordinates(stop.Latitude, stop.Longitude)), [displayStops]);
@@ -242,6 +190,8 @@ export default function App() {
   };
 
   const updateSelection = (next: Selection) => {
+    setMessage('');
+    if (mapSheet !== 'routes') setMapSheet(null);
     setCompareMode(false);
     setPicked([]);
     setQuery('');
@@ -252,8 +202,9 @@ export default function App() {
   const updateSavedRoutes = (update: (routes: SavedRoute[]) => SavedRoute[]) => {
     setSavedRoutesState((current) => {
       if (!current) return current;
-      const routes = update(current.routes);
-      return routes === current.routes ? current : { routes, needsWrite: true };
+      const resolved = resolveSavedRoutes(index, current.routes);
+      const routes = update(resolved);
+      return routes === resolved ? current : { routes, needsWrite: true };
     });
   };
 
@@ -283,24 +234,19 @@ export default function App() {
       setMessage('비교함에는 최대 5개 노선까지 담을 수 있습니다.');
       return;
     }
-    setCompareList((current) => [...current, item]);
+    setCompareList((current) => [...resolveSavedRoutes(index, current), item]);
     setMessage('비교함에 노선을 추가했습니다.');
   };
 
-  const routeExists = (item: CompareItem) => {
-    if (index && !Object.hasOwn(index.centers, item.centerCode)) return false;
-    const card = centerCache[item.centerCode] ?? index?.centers[item.centerCode];
-    if (!card?.shifts) return null;
-    if (item.shift) return Boolean(card.shifts[item.shift]?.[item.route]);
-    return Object.values(card.shifts).some((routes) => Boolean(routes[item.route]));
-  };
+  const routeExists = (item: CompareItem) => index
+    ? hasRoute(index.centers[item.centerCode], item) : null;
 
   const openSavedRoute = (item: SavedRoute) => {
     setEditing(false);
     const status = routeExists(item);
     if (status === false) {
-      setMessage('노선이 변경됐습니다. 센터와 노선을 다시 선택해 주세요.');
       updateSelection({ centerCode: item.centerCode, shift: '', route: '' });
+      setMessage('노선이 변경됐습니다. 센터와 노선을 다시 선택해 주세요.');
       setActiveTab('map');
       return;
     }
@@ -329,9 +275,13 @@ export default function App() {
       setMessage('공유할 센터와 노선을 먼저 선택해 주세요.');
       return;
     }
+    const notice = [
+      stop ? stopNotice(stop) : hasUnconfirmed ? '운행 확인 필요' : hasPlanned ? '운행 예정' : '',
+      (stop ? stop.timeNeedsCheck : checkReturnTime) && '퇴근 시각은 센터 공지를 확인해 주세요.',
+    ].filter(Boolean).join(' · ');
     const detail = stop ? `${stop.Name} · ${stop.Time || '시간 미정'}\n${stop.Address || ''}` : `${currentCenterName} · ${routeSummary}`;
     try {
-      await shareContent('물류센터 셔틀맵', detail, buildWebUrl(DATA_BASE_URL, sharedSelection));
+      await shareContent('물류센터 셔틀맵', [notice, detail].filter(Boolean).join('\n'), buildWebUrl(DATA_BASE_URL, sharedSelection));
       setMessage('셔틀 정보를 공유했습니다.');
     } catch {
       setMessage('공유를 취소했거나 사용할 수 없습니다.');
@@ -355,6 +305,7 @@ export default function App() {
       }
       setQuery('');
       setUnmappedOnly(false);
+      setMapSheet(null);
       setNearbyResult({ stops: displayStops, rows });
       setActiveTab('stops');
       setMessage('현재 위치에서 가까운 정류장 순으로 정렬했습니다.');
@@ -368,20 +319,12 @@ export default function App() {
 
   const refresh = () => {
     setMessage('자료를 새로 확인하고 있습니다.');
-    setIndexRequest((current) => current + 1);
+    reload();
     resetNearby();
   };
 
-  const offline = indexFailed || indexSource === 'cache' || availableCenter?.source === 'cache';
-  useEffect(() => {
-    if (!offline && !error) return;
-    const retry = () => setIndexRequest(current => current + 1);
-    window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
-  }, [offline, error]);
-  const lastSyncedAt = availableCenter?.syncedAt;
-
   const go = (tab: TabId) => {
+    setMapSheet(null);
     resetNearby();
     setEditing(false);
     setPicked([]);
@@ -389,22 +332,21 @@ export default function App() {
     if (tab === activeTab) window.scrollTo({ top: 0, behavior: 'instant' });
     setActiveTab(tab);
   };
-  const comparing = compareMode && compareList.length >= 2;
   const single = !comparing && Boolean(selected.route && selected.shift);
   const isSaved = savedRoutes.some(item => item.id === routeKey(selected));
   const inCompare = compareList.some(item => item.id === routeKey(selected));
-  const synced = lastSyncedAt ? new Date(lastSyncedAt).toLocaleString('ko-KR', {
-    month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
-  }) : '';
-
   function changeComparison(value: boolean) {
     resetNearby();
     setQuery('');
     setCompareMode(value);
+    if (value || comparing) setMapSheet(null);
   }
 
   const picker = comparing ? null : (
-    <RoutePicker index={index} center={center} selected={selected} onSelect={updateSelection} />
+    <RoutePicker index={index} center={center} selected={selected} onSelect={next => {
+      updateSelection(next);
+      if (activeTab === 'map' && !centerCode) setMapSheet('routes');
+    }} />
   );
 
   const nearbyButton = (
@@ -416,6 +358,7 @@ export default function App() {
 
   const locationNote = unmapped.length > 0 && (
     <button className="location-note" aria-pressed={unmappedOnly} onClick={() => {
+      setMapSheet(null);
       resetNearby();
       setQuery('');
       setUnmappedOnly(!unmappedOnly);
@@ -438,13 +381,13 @@ export default function App() {
           <i style={{ background: ROUTE_COLORS[i] }} />
           <span>{displayName(item.centerName, item.centerCode)} · {item.shift || '모든 근무조'} · <strong>{item.route}</strong></span>
           <button aria-label={`${item.route} 비교에서 삭제`} onClick={() => {
-            setCompareList(current => current.filter(saved => saved.id !== item.id));
+            setCompareList(current => resolveSavedRoutes(index, current).filter(saved => saved.id !== item.id));
             if (compareList.length <= 2) changeComparison(false);
           }}><Icon name="close" /></button>
         </div>
       ))}
       {comparing ? <button className="secondary" onClick={() => changeComparison(false)}>비교 종료</button>
-        : compareList.length < 2 ? <p>다른 노선을 선택하고 ‘비교’를 한 번 더 눌러 주세요.</p>
+        : compareList.length < 2 ? <p>다른 노선을 선택하고 ‘비교함에 추가’를 한 번 더 눌러 주세요.</p>
         : <button className="primary" onClick={() => changeComparison(true)}>선택한 노선 비교</button>}
     </section>
   );
@@ -475,26 +418,86 @@ export default function App() {
   });
 
   return (
-    <div className="mobile-app">
-      <header className="app-header">
+    <div className={mapActive ? 'mobile-app map-mode' : 'mobile-app'}>
+      {mapActive ? <header className="map-header">
+        <button className="map-selector" aria-haspopup="dialog" onClick={() => setMapSheet('routes')}>
+          <span className="brand-image" aria-hidden="true" />
+          <span className="map-selection">
+            <span className="center-identity">
+              <strong>{comparing ? '노선 비교' : displayName(currentCenterName, centerCode)}</strong>
+              <b>{comparing ? compareList.length + '개' : centerCode}</b>
+            </span>
+            <small>{comparing ? '비교할 노선 변경' : (selected.shift || '모든 근무조') + ' · ' + (selected.route || '모든 노선')}</small>
+          </span>
+          <Icon name="chevron" />
+        </button>
+        {!comparing && selected.route && <button className="map-save" aria-pressed={isSaved}
+          disabled={!savedRoutesState || !stops.length} aria-label={isSaved ? '내 셔틀에서 보기' : '노선 저장'}
+          onClick={() => isSaved ? go('saved') : saveCurrent()}>
+          <Icon name="heart" />
+        </button>}
+      </header> : <header className="app-header">
         <div><Brand />
-          <button className="sync" onClick={refresh} disabled={indexLoading} aria-label="자료 새로고침">
-            <span>{indexLoading ? '확인 중' : offline && index ? '저장 자료' : '새로고침'}</span>
+          <button className="sync" onClick={refresh} disabled={refreshing} aria-label="자료 새로고침">
+            <span>{refreshing ? '확인 중' : offline && index ? '저장 자료' : '새로고침'}</span>
             <Icon name="refresh" />
           </button>
         </div>
-      </header>
+      </header>}
       <main>
-        {error && <div className="error" role="alert"><span>{error}</span><button onClick={refresh}>다시 시도</button></div>}
-        {offline && index && <p className="offline">저장 자료를 표시하고 있어요. 운행 정보가 달라졌을 수 있습니다.</p>}
-        {activeTab === 'map' && <>
-          <div className={centerCode ? 'hero compact' : 'hero'}>
+        {error && <div className="error" role="alert"><span>{error}</span>
+          {needsReselection ? <button onClick={() => {
+            updateSelection({ centerCode, shift: '', route: '' });
+            go('stops');
+          }}>다시 선택</button> : <button onClick={refresh}>다시 시도</button>}
+        </div>}
+        {offlineNote && <p className="offline" role="status">{offlineNote} · 운행 정보를 다시 확인해 주세요.</p>}
+        {writeFailed && <p className="offline">기기에 자료를 저장하지 못했습니다. 저장 공간을 확인해 주세요.</p>}
+        {(mapActive || activeTab === 'stops') && hasPlanned &&
+          <p className="offline">운행 예정 · 지도 위치는 참고용입니다. 운행 시작일과 탑승지는 센터 공지를 확인해 주세요.</p>}
+        {(mapActive || activeTab === 'stops') && hasUnconfirmed &&
+          <p className="offline">운행 확인 필요 · 시간과 위치가 불완전합니다. 센터 공지를 확인해 주세요.</p>}
+        {(mapActive || activeTab === 'stops') && checkReturnTime &&
+          <p className="offline">1분 간격으로 등록된 퇴근 시각은 센터 공지에서 확인해 주세요.</p>}
+        {mapActive && <>
+          {mapSheet === 'routes' && <Sheet title={comparing ? '노선 비교' : '센터와 노선 변경'} onDismiss={() => setMapSheet(null)}>
+            <div className="sheet-scroll map-options">
+              {picker}
+              {error && <p role="alert" className="inline-note">{error}</p>}
+              <div className="map-tools">
+                {!comparing && <>
+                  <button onClick={addToCompare} disabled={!selected.route || !stops.length || inCompare}>
+                    <Icon name="compare" />{inCompare ? '비교함에 담김' : '비교함에 추가'}
+                  </button>
+                  <button disabled={!center} onClick={() => { setMapSheet(null); void shareSelection(); }}><Icon name="share" />노선 공유</button>
+                </>}
+                {nearbyButton}
+                <button onClick={() => { setMapSheet(null); refresh(); }} disabled={refreshing}><Icon name="refresh" />자료 새로고침</button>
+              </div>
+              {comparison}
+              {message && <p className="inline-note" role="status">{message}</p>}
+              {!single && !comparing && <p className="inline-note">지도에서 원 안의 숫자는 모여 있는 정류장 수예요. 근무조와 노선을 고르면 탑승 순서를 볼 수 있어요.</p>}
+            </div>
+            <div className="map-apply">
+              <button className={!comparing && compareList.length > 1 ? 'secondary' : 'primary'} onClick={() => setMapSheet(null)}>
+                {comparing ? '비교 지도로 돌아가기' : centerLoading ? '정류장 불러오는 중' : compareList.length > 1 ? '현재 노선만 보기' : '지도 보기'}
+              </button>
+            </div>
+          </Sheet>}
+          {centerLoading ? loading : hasTimetable && <div className="map-stage">
+            <ShuttleMap stops={displayStops} single={single} onPick={setPicked} />
+            {displayStops.length > 0 && <TimetablePanel key={comparing ? 'comparison' : routeKey(selected)}
+              stops={displayStops} single={single} comparing={comparing} locationNote={locationNote}
+              open={mapSheet === 'timetable'} onChange={open => setMapSheet(open ? 'timetable' : null)} onPick={setPicked} />}
+          </div>}
+        </>}
+        {activeTab === 'map' && !mapActive && <>
+          <div className="hero">
             <p><Icon name="bus" />쿠팡 물류센터</p>
             <h1>오늘의 <em>셔틀 노선</em></h1>
           </div>
           {picker}
-          {comparison}
-          {centerLoading || (!index && indexLoading) ? loading : !centerCode ? <>
+          {!index && indexLoading ? loading : <>
             {!!savedRoutes.length && <>
               <div className="line-title"><h2>내 셔틀</h2><button className="link" onClick={() => go('saved')}>전체 보기 <Icon name="right" /></button></div>
               {savedCards(2)}
@@ -507,49 +510,17 @@ export default function App() {
                 <div className="art guide" /><strong>이용 가이드</strong><small>처음 타는 셔틀 <Icon name="external" /></small>
               </button>
             </div>
-          </> : center && <>
-            <div className="line-title map-heading">
-              <h2>{comparing ? '비교 지도' : selected.route ? '노선 지도' : '전체 노선'} <em>{displayStops.length - unmapped.length}곳</em></h2>
-              {!comparing && <div className="route-actions">
-                {selected.route && <>
-                  <button disabled={!savedRoutesState || !stops.length} aria-pressed={isSaved}
-                    aria-label={isSaved ? '내 셔틀에서 보기' : '노선 저장'} onClick={() => isSaved ? go('saved') : saveCurrent()}>
-                    <Icon name="heart" />{isSaved ? '저장됨' : '저장'}
-                  </button>
-                  <button onClick={addToCompare} aria-pressed={inCompare} aria-label="노선 비교함에 추가">
-                    <Icon name="compare" />비교
-                  </button>
-                </>}
-                <button onClick={() => void shareSelection()} aria-label="노선 공유"><Icon name="share" /></button>
-              </div>}
-            </div>
-            <section className="map-panel card">
-              <ShuttleMap key={routeKey(selected)} stops={displayStops} single={single} onPick={setPicked} />
-              <div className="map-links">
-                {nearbyButton}
-                <button onClick={() => go('stops')}><Icon name="list" />정류장 시간표<Icon name="right" /></button>
-              </div>
-            </section>
-            {locationNote}
-            {!displayStops.length ? <p className="inline-note">선택한 조건에 맞는 정류장이 없습니다. 근무조와 노선을 다시 선택해 주세요.</p>
-              : single || comparing ? <>
-                {single && !unmapped.length && displayStops.length > 1 && <p className="inline-note">점선은 정류장 순서를 표시하며 실제 주행 경로와 다를 수 있어요.</p>}
-                <div className="line-title"><h2>{comparing ? '시간순 비교' : '탑승 순서'}</h2>
-                  <button className="link" onClick={() => go('stops')}>전체 보기 <Icon name="right" /></button>
-                </div>
-                <div className="card"><Timetable stops={displayStops.slice(0, 3)} onPick={setPicked} showRoute={comparing} /></div>
-              </> : <p className="inline-note">원 안의 숫자는 모여 있는 정류장 수예요. 근무조와 노선을 고르면 탑승 순서를 볼 수 있어요.</p>}
           </>}
           <p className="disclaimer"><Icon name="info" />탑승 전 소속 센터의 최신 공지를 확인하세요.</p>
         </>}
         {activeTab === 'stops' && <>
-          <div className="page-title"><h1>정류장 시간표</h1>{!!center && nearbyButton}</div>
+          <div className="page-title"><h1>정류장 시간표</h1>{hasTimetable && nearbyButton}</div>
           {picker}
           {comparison}
-          {centerLoading || (!index && indexLoading) ? loading : !centerCode ?
+          {centerLoading || (!index && indexLoading) ? loading : !centerCode && !comparing ?
             <div className="empty card"><div className="art shelter" /><h2>어디에서 타시나요?</h2>
               <p>센터를 고르면 노선명을 몰라도 정류장 이름이나 주소로 찾을 수 있어요.</p>
-            </div> : center && <>
+            </div> : hasTimetable && <>
               {locationNote}
               <Search label="정류장·주소·노선 검색" value={query} onChange={setQuery} />
               <div className="line-title">
@@ -569,6 +540,7 @@ export default function App() {
           <div className="page-title"><h1>내 셔틀 <em>{savedRoutes.length}</em></h1>
             {!!savedRoutes.length && <button className="edit" onClick={() => setEditing(!editing)}>{editing ? '완료' : '편집'}</button>}
           </div>
+          {savedRoutesState?.skipped && <p className="offline">읽을 수 없거나 중복된 노선을 제외했습니다. 필요한 노선을 다시 저장해 주세요.</p>}
           {savedRoutesFailed ? <p className="error">기기에 저장한 노선을 읽을 수 없습니다.</p>
             : !savedRoutesState ? <p role="status">저장한 노선을 불러오고 있습니다.</p>
             : !savedRoutes.length ? <div className="empty card">
@@ -600,7 +572,7 @@ export default function App() {
           void copyText(stop.Address).then(() => setMessage('정류장 주소를 복사했습니다.')).catch(() => setMessage('주소를 복사하지 못했습니다.'));
         }}
         onShare={stop => { setPicked([]); void shareSelection(stop); }} />}
-      {message && <div className="toast" role="status">{message}<button aria-label="안내 닫기" onClick={() => setMessage('')}><Icon name="close" /></button></div>}
+      {message && mapSheet !== 'routes' && <div className="toast" role="status">{message}<button aria-label="안내 닫기" onClick={() => setMessage('')}><Icon name="close" /></button></div>}
       <nav className="bottom-nav" aria-label="앱 메뉴">
         <div>{TABS.map(([tab, label, icon]) => <button key={tab} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => go(tab)}>
           <Icon name={icon} /><span>{label}</span>

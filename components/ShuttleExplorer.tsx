@@ -11,6 +11,8 @@ import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
 import RouteShortcuts from './RouteShortcuts';
 import { getStopCoordinates, parseTime } from '../utils/dataSummary';
+import { getTimetableNotice } from '../utils/stopGuideData';
+import { passengerStops } from '../shared/passengerStops.mjs';
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
 
@@ -371,7 +373,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
         const extractStops = (shiftName: string, routeName: string) => {
           const routeStops = shifts[shiftName]?.[routeName];
           if (routeStops) {
-            routeStops.forEach((stop) => {
+            passengerStops(shiftName, routeStops).forEach((stop) => {
               stops.push({
                 ...stop,
                 shift: shiftName,
@@ -406,7 +408,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       if (selectedShift && shiftName !== selectedShift) return;
       Object.entries(routes).forEach(([routeName, routeStops]) => {
         if (!selectedRoute || routeName !== selectedRoute) return;
-        routeStops.forEach((stop) => {
+        passengerStops(shiftName, routeStops).forEach((stop) => {
           stops.push({
             ...stop,
             shift: shiftName,
@@ -433,6 +435,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     };
   }), [stopsForResults, compareMode, compareList]);
 
+  const notice = getTimetableNotice(timetable);
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
     const coordinates = stop.coordinates;
     if (!coordinates) return [];
@@ -442,7 +445,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       lat: coordinates.latitude,
       lng: coordinates.longitude,
       time: parseTime(stop.Time) === null ? '시각 확인 필요' : stop.Time,
-      description: stop.Address,
+      description: [stop.Remarks?.includes('참고 위치') ? '참고 위치' : '', stop.Address].filter(Boolean).join(' · '),
       route: stop.route,
       index: stop.number,
       color: stop.color,
@@ -664,6 +667,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
                 </button>
               )}
             </div>
+            {notice && <p className="route-position-note" role="note">{notice}</p>}
             {mapStops.length > 0 && mapStops.length < timetable.length && (
               <p className="route-position-note">위치 확인이 필요한 {timetable.length - mapStops.length}곳은 시간표에만 표시합니다.</p>
             )}

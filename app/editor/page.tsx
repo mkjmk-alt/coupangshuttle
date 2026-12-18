@@ -4,7 +4,7 @@ import { ClipboardEvent, FormEvent, useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import { getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, withStopMapLinks } from '@/utils/dataSummary';
+import { findNewTimingIssue, getSpeedInfo, getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, withStopMapLinks } from '@/utils/dataSummary';
 import StopIssuePanel from './StopIssuePanel';
 import type { ShuttleData, Stop, StopTarget } from './types';
 
@@ -125,40 +125,6 @@ function replaceRoute(data: ShuttleData, fc: string, shift: string, route: strin
   };
 }
 
-function calculateDistance(lat1: string, lon1: string, lat2: string, lon2: string): number {
-  const earthRadiusKm = 6371;
-  const dLat = (parseFloat(lat2) - parseFloat(lat1)) * Math.PI / 180;
-  const dLon = (parseFloat(lon2) - parseFloat(lon1)) * Math.PI / 180;
-  const value =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(parseFloat(lat1) * Math.PI / 180) * Math.cos(parseFloat(lat2) * Math.PI / 180) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const angle = 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
-  return earthRadiusKm * angle;
-}
-
-function getSpeedInfo(stop1: Stop, stop2: Stop) {
-  if (!getStopCoordinates(stop1.Latitude, stop1.Longitude) ||
-      !getStopCoordinates(stop2.Latitude, stop2.Longitude) ||
-      parseTime(stop1.Time) === null || parseTime(stop2.Time) === null) return null;
-  const dist = calculateDistance(stop1.Latitude, stop1.Longitude, stop2.Latitude, stop2.Longitude);
-  const firstTime = stop1.Time.split(':').map(Number);
-  const secondTime = stop2.Time.split(':').map(Number);
-
-  if (firstTime.length !== 2 || secondTime.length !== 2) {
-    return { dist, speed: 0, timeDiff: 0 };
-  }
-
-  const firstMinutes = firstTime[0] * 60 + firstTime[1];
-  let secondMinutes = secondTime[0] * 60 + secondTime[1];
-  if (secondMinutes < firstMinutes) secondMinutes += 1440;
-
-  const timeDiff = secondMinutes - firstMinutes;
-  if (timeDiff <= 0) return { dist, speed: 999, timeDiff };
-
-  return { dist, speed: (dist / timeDiff) * 60, timeDiff };
-}
-
 function routeErrorKey(error: RouteError): string {
   return [
     error.fc,
@@ -200,7 +166,7 @@ function collectRouteErrors(
           const info = getSpeedInfo(stops[index - 1], stop);
           if (!info) return;
           const isSpeed = info.speed > speedThreshold && info.speed <= 900;
-          const isTime = info.speed > 900;
+          const isTime = info.timeDiff < 0 || info.speed > 900;
           const isShortDistance = info.dist > 0 && info.dist <= (distThreshold / 1000);
 
           if (!isSpeed && !isTime && !isShortDistance) return;
@@ -1332,8 +1298,12 @@ function EditorContent() {
       }
 
       for (const patch of patches) {
+        const timing = findNewTimingIssue(patch.stops, patch.previousStops);
+        if (timing) {
+          const where = timing.reason === 'time-order' ? `${timing.index}번과 ${timing.index + 1}번` : `${timing.index + 1}번`;
+          throw new Error(`${patch.route} ${where} 정류장의 시각을 확인해 주세요.`);
+        }
         for (const stop of patch.stops) {
-          if (parseTime(stop.Time) === null) throw new Error(`${patch.route} ${stop.Order}번 정류장의 시각을 확인해 주세요.`);
           const before = patch.previousStops[stop.Order - 1];
           const moved = stop.Latitude !== before?.Latitude || stop.Longitude !== before?.Longitude;
           if (moved && (stop.Latitude || stop.Longitude) && !getStopCoordinates(stop.Latitude, stop.Longitude)) {
@@ -1676,7 +1646,7 @@ function EditorContent() {
                                       <div className="flex flex-col min-w-0">
                                           <span className={`text-[9px] font-black uppercase tracking-widest truncate ${err.type === 'TIME' ? 'text-amber-400' : err.type === 'DISTANCE' ? 'text-purple-300' : 'text-red-400'}`}>#{err.idx+1} {err.stopName}</span>
                                           <span className="text-[11px] font-black text-white">
-                                              {err.type === 'TIME' ? 'Logic/Time Error' : err.type === 'DISTANCE' ? `${(err.dist * 1000).toFixed(0)}m` : `${err.speed.toFixed(1)}km/h`}
+                                              {err.timeDiff < 0 ? `시각 역순 · ${-err.timeDiff}분 빠름` : err.type === 'TIME' ? '구간 시각 확인' : err.type === 'DISTANCE' ? `${(err.dist * 1000).toFixed(0)}m` : `${err.speed.toFixed(1)}km/h`}
                                           </span>
                                       </div>
                                       <div className="p-2 bg-white/5 rounded-xl text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white transition-all">
@@ -2003,7 +1973,7 @@ function EditorContent() {
                           const prevStop = idx > 0 ? currentStops[idx - 1] : null;
                           const speedStatus = prevStop ? getSpeedInfo(prevStop, stop) : null;
                           const isSpeedError = Boolean(speedStatus && speedStatus.speed > speedThreshold && speedStatus.speed <= 900);
-                          const isTimeError = Boolean(speedStatus && speedStatus.speed > 900);
+                          const isTimeError = Boolean(speedStatus && (speedStatus.timeDiff < 0 || speedStatus.speed > 900));
                           const isDistanceError = Boolean(speedStatus && speedStatus.dist > 0 && speedStatus.dist <= (distThreshold / 1000));
                           const currentRouteError: RouteError | null = speedStatus && (isSpeedError || isTimeError || isDistanceError)
                             ? {
@@ -2025,7 +1995,10 @@ function EditorContent() {
                             <div key={idx} className="space-y-4">
                                 {parseTime(stop.Time) === null && <p className="font-bold text-red-700">운행 시각 확인 필요</p>}
                                 {!getStopCoordinates(stop.Latitude, stop.Longitude) && <p className="font-bold text-amber-800">지도 좌표 확인 필요</p>}
-                                {speedStatus && (
+                                {speedStatus && speedStatus.timeDiff < 0 && (
+                                  <p className="font-bold text-red-700">시각 역순 · {prevStop?.Time} → {stop.Time} · 두 정류장의 시각을 확인해 주세요.</p>
+                                )}
+                                {speedStatus && speedStatus.timeDiff >= 0 && (
                                     <div className="flex items-center justify-center gap-6 py-2 px-10">
                                         <div className="flex-1 h-px bg-slate-100"></div>
                                         <div className={`flex items-center gap-4 text-[10px] font-black uppercase tracking-widest ${speedStatus.speed > speedThreshold ? 'text-red-500 animate-pulse' : speedStatus.dist > 0 && speedStatus.dist <= (distThreshold / 1000) ? 'text-purple-500' : 'text-slate-300'}`}>

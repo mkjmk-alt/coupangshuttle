@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { filterGuideStops, getGuideStops } from '../utils/stopGuideData.ts';
+import { filterGuideStops, getGuideStops, getTimetableNotice } from '../utils/stopGuideData.ts';
 
 const sampleData = {
   TST1: {
@@ -44,7 +44,25 @@ assert.equal(addressMatches.length, 1);
 assert.equal(addressMatches[0].Name, '독산역 앞');
 
 assert.equal(filterGuideStops(selectedStops, '').length, 2);
+assert.equal(getTimetableNotice(selectedStops), '');
+assert.match(getTimetableNotice([{ route: '출근_(운행예정)' }]), /운행 예정/);
+assert.match(getTimetableNotice([{ Remarks: '운행 확인 필요 · 정보 부족' }]), /운행 확인 필요/);
+assert.match(getTimetableNotice([{ Remarks: '참고 위치 · 매장 건물 기준입니다.' }]), /참고 위치/);
 
+const minuteRows = ['00:01', '00:02', '00:03', '00:04'].map((Time, index) => ({
+  Name: '정류장 ' + index, Address: '서울', Time, Remarks: '참고 위치 · 역 기준',
+}));
+const shift = '오후조(05:00 퇴근만 운행)';
+const returning = { TST1: { shifts: { [shift]: { 귀가: minuteRows } } } };
+const returnStops = getGuideStops(returning, 'TST1', shift, '귀가');
+assert.equal(returnStops[0].Time, '');
+assert.match(returnStops[0].Remarks, /참고 위치/);
+assert.match(returnStops[0].Remarks, /00:01/);
+assert.match(getTimetableNotice(returnStops), /퇴근 시각/);
+assert.equal(minuteRows[0].Time, '00:01');
+assert.equal(minuteRows[0].Remarks, '참고 위치 · 역 기준');
+minuteRows[3].Time = '00:10';
+assert.equal(getGuideStops(returning, 'TST1', shift, '귀가')[0].Time, '00:01');
 
 assert.equal(filterGuideStops(selectedStops, '가산 디지털단지 역1번').length, 1);
 assert.equal(filterGuideStops(selectedStops, '독산 서울1호선').length, 1);

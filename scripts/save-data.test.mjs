@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+
+// Resolve the two Next.js import forms when running this handler directly in Node.
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('@/utils/')) {
+      return next(new URL('../' + specifier.slice(2) + '.ts', import.meta.url).href, context);
+    }
+    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context);
+  },
+});
+const { POST } = await import('../app/api/save-data/route.ts');
+hooks.deregister();
+
+const first = {
+  'Center (EN)': 'FC', Shift: '주간조', 'Route Name': '노선', Order: 1, Type: 'Stop',
+  Name: '출발', Time: '06:15', Address: '', Latitude: '', Longitude: '',
+};
+const second = { ...first, Order: 2, Name: '도착', Time: '07:40' };
+const center = stops => ({ FC: { code: 'FC', center: {}, shifts: { 주간조: { 노선: stops } } } });
+const admin = async payload => POST(new Request('https://example.test/api/save-data', {
+  method: 'POST', headers: { 'x-editor-key': 'local-only' }, body: JSON.stringify(payload),
+}));
+
+function fakeRepository(t, files = {}) {
+  const original = process.env;
+  process.env = { ...original, GITHUB_TOKEN: 'local-only', EDITOR_KEY: 'local-only' };
+  t.after(() => { process.env = original; });
+  const writes = {};
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const name = new URL(url).pathname.split('/').pop();
+    if (init.method === 'PUT') {
+      writes[name] = Buffer.from(JSON.parse(init.body).content, 'base64').toString('utf8');
+      return Response.json({});
+    }
+    assert.equal(init.headers.Authorization, 'Bearer local-only');
+    if (init.headers.Accept !== 'application/vnd.github.raw+json') return Response.json({ sha: 'fake' });
+    return files[name] ? Response.json(files[name]) : new Response(null, { status: 404 });
+  });
+  return writes;
+}
+
+test('queued edits reject a new reversal and allow address-only repair of an unknown time', async t => {
+  const writes = fakeRepository(t);
+  const change = (previousStops, stops) => admin({ type: 'manual', changes: [
+    { fc: 'FC', shift: '주간조', route: '노선', previousStops, stops },
+  ] });
+  const bad = await change([first, second], [{ ...first, Time: '08:00' }, second]);
+  assert.equal(bad.status, 400);
+  assert.deepEqual(writes, {});
+  const unknown = { ...first, Time: '' };
+  const good = await change([unknown, second], [{ ...unknown, Address: '확인한 주소' }, second]);
+  assert.equal(good.status, 200);
+  assert.equal((await good.json()).queued, true);
+  const queue = JSON.parse(Object.values(writes)[0]);
+  assert.equal(queue.changes[0].stops[0].Time, '');
+  assert.equal(queue.changes[0].stops[0].Address, '확인한 주소');
+});
+
+async function merge(t, base, official, current) {
+  const writes = fakeRepository(t, {
+    'shuttle_base.json': center(base), 'shuttle_update.json': center(official),
+    'shuttle_manual.json': center(current), 'shuttle_data.json': center(current),
+  });
+  assert.equal((await admin({ type: 'merge' })).status, 200);
+  return writes;
+}
+
+test('editor merge keeps the official departure sequence and preserves the corrected address', async t => {
+  const newTime = { ...second, Time: '06:23' };
+  const edited = { ...first, Time: '07:30', Address: '주소 보완' };
+  const writes = await merge(t, [first, second], [first, newTime], [edited, second]);
+  assert.deepEqual(JSON.parse(writes['shuttle_data.json']), center([{ ...edited, Time: '06:15' }, newTime]));
+});
+
+test('editor merge preserves location fixes across a photo update and keeps large files compact', async t => {
+  const changed = { ...first, 'Image URL': 'https://example.test/stop.jpg' };
+  const location = { Latitude: '37.5', Longitude: '126.8' };
+  const writes = await merge(t, [first], [changed], [{ ...first, ...location }]);
+  assert.equal(writes['shuttle_base.json'].trim(), JSON.stringify(center([changed])));
+  assert.equal(writes['shuttle_data.json'].trim(), JSON.stringify(center([{ ...changed, ...location }])));
+});
+
+test('a newly issued timetable cannot inherit only the first stop from an old adjusted schedule', async t => {
+  const official = [first, { ...second, Time: '06:30' }];
+  const current = [{ ...first, Time: '06:10' }, { ...second, Time: '06:20' }];
+  const writes = await merge(t, [first, second], official, current);
+  assert.deepEqual(JSON.parse(writes['shuttle_data.json']), center(official));
+});
+
+test('a separate time update leaves an entire non-conflicting correction intact', async t => {
+  const third = { ...second, Order: 3, Name: '센터', Time: '07:55' };
+  const official = [first, second, { ...third, Time: '07:56' }];
+  const current = [{ ...first, Time: '06:10' }, { ...second, Time: '07:35' }, third];
+  const writes = await merge(t, [first, second, third], official, current);
+  assert.deepEqual(JSON.parse(writes['shuttle_data.json']), center([...current.slice(0, 2), official[2]]));
+});

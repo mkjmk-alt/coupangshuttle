@@ -45,6 +45,7 @@ export type NearbyStop = ShuttleStop & {
 
 export type Selection = Pick<SavedRoute, 'centerCode' | 'shift' | 'route'>;
 export type DisplayStop = ShuttleStop & {
+  timeNeedsCheck?: boolean;
   Shift?: string;
   'Route Name'?: string;
   Order?: number;

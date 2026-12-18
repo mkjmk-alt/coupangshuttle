@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { CenterCard, Selection, ShuttleIndex } from './types';
 import { Icon } from './Icon';
 import { displayName, matches } from './services/routeView.mjs';
@@ -6,6 +6,7 @@ import { displayName, matches } from './services/routeView.mjs';
 export function Sheet({ title, onDismiss, children }: {
   title: string; onDismiss: () => void; children: ReactNode;
 }) {
+  const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const sheet = ref.current!;
@@ -25,11 +26,11 @@ export function Sheet({ title, onDismiss, children }: {
       sheet.close();
     };
   }, []);
-  return <dialog ref={ref} className="sheet" aria-labelledby="sheet-title"
-    onCancel={event => { event.preventDefault(); onDismiss(); }}
+  return <dialog ref={ref} className="sheet" aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); event.stopPropagation(); onDismiss(); }}
     onClick={event => { if (event.target === ref.current) onDismiss(); }}>
     <div className="sheet-body">
-      <header><h2 id="sheet-title">{title}</h2>
+      <header><h2 id={titleId}>{title}</h2>
         <button aria-label="닫기" onClick={onDismiss}><Icon name="close" /></button>
       </header>
       {children}
@@ -55,7 +56,8 @@ function choices(field: Field, index: ShuttleIndex | null, center: CenterCard | 
   if (field === 'centerCode') {
     return Object.entries(index?.centers ?? {}).map(([id, card]) => ({
       id, label: displayName(card.center?.name, id),
-      detail: card.center?.address?.replace(/\s+(?:None|null|undefined)$/i, '').replace(/^Address not available$/i, ''),
+      detail: card.center?.address?.trim().replace(/\s+(?:None|null|undefined)$/i, '')
+        .replace(/^(?:Address not available|None|null|undefined)$/i, '') || '주소 미등록',
     })).sort((a, b) => a.label.localeCompare(b.label, 'ko-KR', { numeric: true }));
   }
   const shifts = Object.entries(center?.shifts ?? {});
@@ -98,8 +100,14 @@ export function RoutePicker({ index, center, selected, onSelect }: {
     <div className="chooser">
       <button className="center-choice" onClick={() => show('centerCode')} aria-haspopup="dialog" disabled={!index}>
         <span className="tile"><Icon name={code ? 'center' : 'search'} /></span>
-        <span><small>물류센터</small><strong>{code ? displayName(index?.centers[code]?.center?.name, code) : '센터명·코드·지역으로 찾기'}</strong></span>
-        {code && <b>{code}</b>}<Icon name="chevron" />
+        <span>
+          <small>물류센터</small>
+          <span className="center-identity">
+            <strong>{code ? displayName(index?.centers[code]?.center?.name, code) : '센터명·코드·지역으로 찾기'}</strong>
+            {code && <b>{code}</b>}
+          </span>
+        </span>
+        <Icon name="chevron" />
       </button>
       {code && <div className={stacked ? "picker-row stacked" : "picker-row"}>
         <button aria-haspopup="dialog" disabled={!center} onClick={() => show('shift')}>

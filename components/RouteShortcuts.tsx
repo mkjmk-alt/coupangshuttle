@@ -4,6 +4,7 @@ import Link from 'next/link';
 import ShuttleIcon from './ShuttleIcon';
 import { useEffect, useRef, useMemo, useState, useSyncExternalStore } from 'react';
 import { getCenterRouteUrl, formatCenterName } from '@/utils/centerDisplay';
+import { resolveRouteName } from '@/shared/routeNames.mjs';
 
 export interface RouteChoice {
   center: string;
@@ -126,15 +127,18 @@ export function SavedRoutesButton() {
 
 export default function RouteShortcuts({ centers, current, onSelect, onCompare }: Props) {
   const { saved, toggle, notice, setNotice } = useSavedRoutes();
-  const active = current && saved.some((item) => sameRoute(item, current));
+  const active = current && saved.find(item => item.center === current.center && item.shift === current.shift
+    && resolveRouteName(Object.keys(centers[item.center]?.shifts?.[item.shift] ?? {}), item.route) === current.route);
 
   useEffect(() => {
     function openSaved(event: Event) {
       const item = (event as CustomEvent<RouteChoice>).detail;
-      if (!Object.hasOwn(centers[item.center]?.shifts?.[item.shift] ?? {}, item.route)) return;
+      const routes = Object.keys(centers[item.center]?.shifts?.[item.shift] ?? {});
+      const route = resolveRouteName(routes, item.route);
+      if (!route || !routes.includes(route)) return;
       event.preventDefault();
       setNotice('');
-      onSelect(item);
+      onSelect({ ...item, route });
     }
     window.addEventListener(OPEN_ROUTE, openSaved);
     return () => window.removeEventListener(OPEN_ROUTE, openSaved);
@@ -156,8 +160,8 @@ export default function RouteShortcuts({ centers, current, onSelect, onCompare }
     <div className="route-shortcuts">
       <div className="route-shortcut-actions">
         {current && (
-          <button type="button" aria-pressed={active} aria-label={active ? '저장 해제' : '노선 저장'}
-            onClick={() => toggle({ ...current, name: formatCenterName(centers[current.center]?.center?.name || current.center, current.center) })}>
+          <button type="button" aria-pressed={!!active} aria-label={active ? '저장 해제' : '노선 저장'}
+            onClick={() => toggle(active || { ...current, name: formatCenterName(centers[current.center]?.center?.name || current.center, current.center) })}>
             <ShuttleIcon name="save" /><span>{active ? '저장 해제' : '노선 저장'}</span>
           </button>
         )}

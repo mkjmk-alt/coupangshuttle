@@ -202,7 +202,10 @@
 .mint-editor > section, .editor-login form { border-radius: 20px; }
 .mint-editor #issues-title { font-size: 21px; }
 .mint-editor #issues-list > ul > li > button { padding-block: 16px; }
-.issue-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
+.issue-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+@media (min-width: 1280px) {
+  .issue-stats { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
 .issue-stats button {
   display: grid;
   grid-template-columns: 1fr auto;

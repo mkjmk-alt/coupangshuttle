@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ShuttleIcon from '@/components/ShuttleIcon';
 import { formatCenterName, getCenterHomepage, matchesCenterSearch } from '@/utils/centerDisplay';
 import {
-  getStopCoordinates, getStopIssues, getStopMapLinks, parseTime, readCoordinatePair,
+  getStopCoordinates, getStopIssues, getStopMapLinks, hasAddress, parseTime, readCoordinatePair,
   storedMapPoint, withStopMapLinks, type StopIssue,
 } from '@/utils/dataSummary';
 import type { ShuttleData, Stop, StopTarget } from './types';
@@ -13,9 +13,11 @@ const labels = {
   missing: '좌표 누락',
   invalid: '좌표 오류',
   time: '시각 오류',
+  'time-order': '시각 역순',
+  address: '주소 누락',
   link: '지도 링크 불일치',
 };
-const issueIcons = { missing: 'pin', invalid: 'map', time: 'clock', link: 'out' } as const;
+const issueIcons = { missing: 'pin', invalid: 'map', time: 'clock', 'time-order': 'compare', address: 'center', link: 'out' } as const;
 const categories = Object.keys(labels) as StopIssue[];
 const pageSize = 6;
 const button = 'min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40';
@@ -25,6 +27,8 @@ const field = 'w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 p
 interface IssueRow extends StopTarget {
   center: string;
   stop: Stop;
+  previous?: Stop;
+  following?: Stop;
   issues: StopIssue[];
 }
 
@@ -50,11 +54,13 @@ function collectIssues(data: ShuttleData) {
       for (const [route, stops] of Object.entries(routes)) {
         let checks = routeChecks.get(stops);
         if (!checks) {
-          checks = stops.map(getStopIssues);
+          checks = stops.map((stop, idx) => getStopIssues(stop, stops[idx - 1]));
           routeChecks.set(stops, checks);
         }
         checks.forEach((issues, idx) => {
-          if (issues.length) rows.push({ fc, center, shift, route, idx, stop: stops[idx], issues });
+          if (issues.length) rows.push({
+            fc, center, shift, route, idx, stop: stops[idx], previous: stops[idx - 1], following: stops[idx + 1], issues,
+          });
         });
       }
     }
@@ -66,9 +72,10 @@ function rowKey(row: StopTarget) {
   return JSON.stringify([row.fc, row.shift, row.route, row.idx]);
 }
 
-function issueDescription({ stop, issues }: IssueRow) {
+function issueDescription({ stop, previous, issues }: IssueRow) {
   return issues.map(issue => {
     if (issue === 'time') return `시각 오류 · ${stop.Time || '빈칸'}`;
+    if (issue === 'time-order') return `시각 역순 · ${previous?.Time} → ${stop.Time}`;
     if (issue === 'invalid') return `좌표 오류 · ${stop.Latitude}, ${stop.Longitude}`;
     if (issue === 'missing') return !stop.Latitude && !stop.Longitude ? '좌표 누락' : !stop.Latitude ? '위도 누락' : '경도 누락';
     return labels[issue];
@@ -81,9 +88,10 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
   const [center, setCenter] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [active, setActive] = useState<IssueRow | null>(null);
+  const [activeStop, setActiveStop] = useState<Stop | null>(null);
   const [lastEdit, setLastEdit] = useState<{ row: IssueRow; after: Stop } | null>(null);
   const rows = useMemo(() => collectIssues(data), [data]);
+  const missingCenters = Object.keys(data).filter(code => !hasAddress(data[code].center?.address));
   const centers = useMemo(() => {
     const codes = new Map(rows.map(row => [row.fc, row.center]));
     return [...codes].sort((a, b) => a[1].localeCompare(b[1], 'ko', { numeric: true }));
@@ -97,7 +105,8 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pages - 1);
   const start = current * pageSize;
-  const activeIndex = active ? filtered.findIndex(row => row.stop === active.stop) : -1;
+  const activeIndex = filtered.findIndex(row => row.stop === activeStop);
+  const active = filtered[activeIndex];
   const next = activeIndex < 0 ? undefined : filtered[activeIndex + 1];
   const undoable = lastEdit && getRowStop(data, lastEdit.row) === lastEdit.after
     && getRowStop(persistedData, lastEdit.row) !== lastEdit.after;
@@ -106,13 +115,13 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
     if (!active) return;
     let nextIndex = activeIndex + 1;
     if (replacement) {
-      const remaining = getStopIssues(replacement);
+      const remaining = getStopIssues(replacement, active.previous);
       if (category === 'all' ? !remaining.length : !remaining.includes(category)) nextIndex--;
       onApply(active, replacement);
       setLastEdit({ row: active, after: replacement });
     }
     if (next) setPage(Math.floor(nextIndex / pageSize));
-    setActive(next ?? null);
+    setActiveStop(next?.stop ?? null);
   }
 
   return (
@@ -130,6 +139,9 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
         <p className="break-keep text-sm leading-6 text-slate-600">
           한 정류장 기록에 오류가 여러 개면 한 줄로 묶습니다. 수정 후 상단의 <strong>변경 사항 저장</strong>을 눌러 주세요.
         </p>
+        {!!missingCenters.length && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <strong>센터 대표 주소 미등록</strong> · {missingCenters.join(', ')} · 센터의 공식 주소가 등록되기 전에도 시간표는 열립니다.
+        </p>}
         <div className="issue-stats" aria-label="오류 유형" role="group">
           {categories.map(type => (
             <button key={type} aria-pressed={category === type} onClick={() => {
@@ -170,7 +182,7 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
           {filtered.slice(start, start + pageSize).map(row => (
             <li key={rowKey(row)}>
               <button className="flex w-full flex-wrap items-center gap-2 rounded-lg px-2 py-3 text-left hover:bg-indigo-50 sm:gap-4"
-                disabled={saving} onClick={() => setActive(row)}>
+                disabled={saving} onClick={() => setActiveStop(row.stop)}>
                 <span className="min-w-0 flex-1">
                   <span className="block break-keep text-xs font-semibold leading-5 text-slate-600 [overflow-wrap:anywhere]">{row.center} ({row.fc}) · {row.shift} · {row.route} · {row.idx + 1}번</span>
                   <strong className="block break-keep text-base [overflow-wrap:anywhere]">{row.stop.Name}</strong>
@@ -197,13 +209,13 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
       </div>
       {active && (
         <FixDialog key={rowKey(active)} row={active} hasNext={!!next}
-          onClose={() => setActive(null)}
-          onRoute={() => { setActive(null); onOpenRoute(active); }}
+          onClose={() => setActiveStop(null)}
+          onRoute={idx => { setActiveStop(null); onOpenRoute({ ...active, idx }); }}
           onNext={showNext}
           onApply={replacement => {
             onApply(active, replacement);
             setLastEdit({ row: active, after: replacement });
-            setActive(null);
+            setActiveStop(null);
           }}
         />
       )}
@@ -215,7 +227,7 @@ interface DialogProps {
   row: IssueRow;
   hasNext: boolean;
   onClose: () => void;
-  onRoute: () => void;
+  onRoute: (idx: number) => void;
   onApply: (replacement: Stop) => void;
   onNext: (replacement?: Stop) => void;
 }
@@ -224,22 +236,31 @@ function FixDialog({ row, hasNext, onClose, onRoute, onApply, onNext }: DialogPr
   const dialog = useRef<HTMLDialogElement>(null);
   const { stop, issues } = row;
   const [time, setTime] = useState(stop.Time);
+  const [address, setAddress] = useState(stop.Address || '');
   const [lat, setLat] = useState(stop.Latitude);
   const [lng, setLng] = useState(stop.Longitude);
   const [pasteError, setPasteError] = useState(false);
   const moved = lat !== stop.Latitude || lng !== stop.Longitude;
-  const dirty = moved || time !== stop.Time;
+  const editingTime = issues.includes('time') || issues.includes('time-order');
+  const changedTime = time.trim() !== stop.Time;
+  const changedAddress = address.trim() !== (stop.Address || '').trim();
+  const dirty = moved || changedTime || changedAddress;
   const syncLinks = issues.includes('link');
   const timeValid = parseTime(time) !== null;
   const point = getStopCoordinates(lat, lng);
   const draft = {
     ...stop,
+    Address: changedAddress ? address.trim() : stop.Address,
     Time: time === stop.Time ? stop.Time : time.trim(),
     Latitude: moved ? lat.trim() : stop.Latitude,
     Longitude: moved ? lng.trim() : stop.Longitude,
   };
   const replacement = moved || syncLinks ? withStopMapLinks(draft) : draft;
-  const ready = (dirty || syncLinks) && timeValid && (!moved || !!point) && !pasteError;
+  const remaining = getStopIssues(replacement, row.previous);
+  const reversed = remaining.includes('time-order')
+    || (row.following && getStopIssues(row.following, replacement).includes('time-order'));
+  const ready = (dirty || syncLinks) && (!changedTime || (timeValid && !reversed))
+    && (!changedAddress || hasAddress(address)) && (!moved || !!point) && !pasteError;
   const canLeave = () => !dirty || confirm('입력한 내용을 적용하지 않고 나갈까요?');
   const preview = getStopMapLinks(draft);
 
@@ -301,17 +322,30 @@ function FixDialog({ row, hasNext, onClose, onRoute, onApply, onNext }: DialogPr
               <a href={stop['Image URL']} target="_blank" rel="noopener noreferrer">정류장 사진 ↗</a>}
           </div>
         </div>
-        {issues.includes('time') && (
+        {editingTime && (
           <div className="space-y-2 text-sm font-bold">
+            {row.previous && <p>앞 정류장 · {row.previous.Name} · {row.previous.Time}
+              {issues.includes('time-order') && <button className="ml-2 text-indigo-800 underline" onClick={() => {
+                if (canLeave()) onRoute(row.idx - 1);
+              }}>앞 정류장 수정</button>}
+            </p>}
             <label className="block" htmlFor="issue-time">운행 시각</label>
             <input id="issue-time" data-first="" className={field} value={time} onChange={event => setTime(event.target.value)}
-              placeholder="HH:MM" aria-invalid={!timeValid} aria-describedby="fix-time-hint" />
-            <p id="fix-time-hint" className={timeValid ? 'text-emerald-800' : 'text-red-700'}>
-              {timeValid ? '시각 형식이 맞습니다.' : '00:00부터 23:59까지 입력해 주세요.'}
+              placeholder="HH:MM" aria-invalid={!timeValid || !!reversed} aria-describedby="fix-time-hint" />
+            {row.following && <p>다음 정류장 · {row.following.Name} · {row.following.Time}</p>}
+            <p id="fix-time-hint" className={timeValid && !reversed ? 'text-emerald-800' : 'text-red-700'}>
+              {!timeValid ? '00:00부터 23:59까지 입력해 주세요.' : reversed ? '앞뒤 정류장의 시각과 순서를 확인해 주세요.' : '시각 형식과 순서가 맞습니다.'}
             </p>
           </div>
         )}
-        {issues.some(issue => issue !== 'time') && (
+        {issues.includes('address') && (
+          <div className="space-y-2 text-sm font-bold">
+            <label className="block" htmlFor="issue-address">정류장 주소</label>
+            <input id="issue-address" className={field} value={address} data-first={editingTime ? undefined : ''}
+              placeholder="센터 공지나 지도에서 확인한 주소" onChange={event => setAddress(event.target.value)} />
+          </div>
+        )}
+        {issues.some(issue => issue === 'missing' || issue === 'invalid' || issue === 'link') && (
           <div className="space-y-2 text-sm">
             <div className="grid grid-cols-2 gap-3 font-bold">
               <label className="min-w-0 space-y-1">
@@ -337,12 +371,12 @@ function FixDialog({ row, hasNext, onClose, onRoute, onApply, onNext }: DialogPr
           </div>
         )}
         <p className="border-t border-slate-200 pt-4 text-sm leading-6 text-slate-600">
-          {ready && getStopIssues(replacement).length > 0 && '아직 좌표 확인이 필요합니다. '}
+          {ready && remaining.length > 0 && `남은 항목 · ${remaining.map(type => labels[type]).join(', ')}. `}
           적용 후 상단에서 변경 사항을 저장해 주세요.
         </p>
         <div className="flex flex-wrap justify-end gap-2">
           <button className={button} onClick={() => { if (canLeave()) onClose(); }}>닫기</button>
-          <button className={button} onClick={() => { if (canLeave()) onRoute(); }}>노선에서 보기</button>
+          <button className={button} onClick={() => { if (canLeave()) onRoute(row.idx); }}>노선에서 보기</button>
           {hasNext && !dirty && <button className={button} onClick={() => onNext()}>다음 오류</button>}
           {hasNext && dirty && <button className={button} disabled={!ready} onClick={() => onNext(replacement)}>적용 후 다음</button>}
           <button data-first={syncLinks ? '' : undefined} className={primary} disabled={!ready} onClick={() => onApply(replacement)}>

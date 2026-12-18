@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import re
 import shutil
 import uuid
 
@@ -162,6 +163,32 @@ def append_change_log(timestamp, before, after):
 
     return entry
 
+def departure_minutes(stop):
+    match = re.fullmatch(r'([01]?\d|2[0-3]):([0-5]\d)', str(stop.get('Time', '')).strip())
+    return int(match[1]) * 60 + int(match[2]) if match else None
+
+
+def has_new_timing_issue(stops, previous):
+    # The official and combined lists have the same stop order.
+    before = None
+    last_changed = False
+    for stop, original in zip(stops, previous):
+        current = departure_minutes(stop)
+        changed = stop.get('Time') != original.get('Time')
+        if current is None:
+            if changed:
+                return True
+        elif before is not None and current < before and (changed or last_changed):
+            if not (before >= 18 * 60 and current < 6 * 60):
+                return True
+        before, last_changed = current, changed
+    return False
+
+
+def route_schedule(stops):
+    return [(get_stop_key(stop), stop.get('Time')) for stop in stops]
+
+
 def merge_stops(base_stops, update_stops, manual_stops):
     # A full route edit can include renamed, inserted, or removed stops.
     if manual_stops is None:
@@ -172,22 +199,38 @@ def merge_stops(base_stops, update_stops, manual_stops):
     base_dict = {get_stop_key(s): s for s in base_stops}
     manual_dict = {get_stop_key(s): s for s in manual_stops}
     
+    # Keep a location and its directions together, even when just the photo changed.
+    location_fields = ('Latitude', 'Longitude', 'Address', 'Naver Map', 'Kakao Map')
     final_stops = []
     for stop in update_stops:
         key = get_stop_key(stop)
         base_match = base_dict.get(key)
         manual_match = manual_dict.get(key)
         
-        # If stop changed officially, take official update
-        if base_match != stop:
+        if not base_match or not manual_match:
             final_stops.append(stop)
-        # If stop official data is same, take manual override if exists
-        elif manual_match:
-            final_stops.append(manual_match)
-        # Otherwise use current official stop
-        else:
-            final_stops.append(stop)
-            
+            continue
+        merged = dict(stop)
+        moved = any(base_match.get(k) != stop.get(k) for k in location_fields)
+        for field, value in manual_match.items():
+            if moved and field in (*location_fields, 'Distance (km)', 'Remarks'):
+                continue
+            if base_match.get(field) == stop.get(field) and base_match.get(field) != value:
+                merged[field] = value
+        final_stops.append(merged)
+
+    # Applying only part of an old timetable can put departure after the next stop.
+    # Independent edits such as an address must survive the schedule change.
+    if route_schedule(base_stops) != route_schedule(update_stops):
+        merged_times = dict(route_schedule(final_stops))
+        split_edit = any(
+            manual_dict[key].get('Time') != base_dict[key].get('Time')
+            and merged_times.get(key) != manual_dict[key].get('Time')
+            for key in manual_dict.keys() & base_dict.keys()
+        )
+        if split_edit or has_new_timing_issue(final_stops, update_stops):
+            final_stops = [dict(merged, Time=official['Time']) if 'Time' in official else merged
+                           for merged, official in zip(final_stops, update_stops)]
     return final_stops
 
 def merge_data():
@@ -245,7 +288,9 @@ def merge_data():
     timestamp = datetime.datetime.now(kst).strftime("%Y-%m-%d %H:%M")
 
     with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
-        json.dump(final_data, f, ensure_ascii=False, indent=2)
+        # Keep the public timetable compact as the number of routes grows.
+        json.dump(final_data, f, ensure_ascii=False, separators=(',', ':'))
+        f.write('\n')
 
     change_log_entry = append_change_log(timestamp, current, final_data)
     print(f"Change log recorded: {change_log_entry['summary']}")

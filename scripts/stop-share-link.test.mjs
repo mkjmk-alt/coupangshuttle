@@ -61,6 +61,36 @@ test('an explicit all-shift and all-route link includes the whole center', () =>
   assert.deepEqual([...new Set(stops.map((stop) => stop.shift))], ['오후조', '주간조']);
 });
 
+test('an old shared link still opens the right route when a planned label is added', () => {
+  const cards = { INC51: { shifts: {
+    주간조: { '개봉부천_(운행예정)': [stop('개봉', '06:10')], '부평_(운행예정)': [stop('부평', '06:30')] },
+    오후조: { '부평_(운행예정)': [stop('부평', '16:20')] },
+  } } };
+  const all = stopsFromLink('center=INC51&route=부평', cards);
+  assert.deepEqual(all.map(s => s.Name), ['부평', '부평']);
+  const morning = stopsFromLink('center=INC51&shift=주간조&route=부평', cards);
+  assert.equal(morning[0].route, '부평_(운행예정)');
+  const restored = guide.resolveStopGuideFilters(cards.INC51, '주간조', '부평');
+  assert.equal(restored.unavailable, false);
+  assert.equal(restored.routeOption, '부평_(운행예정)');
+  assert.equal(guide.resolveStopGuideFilters(cards.INC51, '없는 근무조', '부평').unavailable, true);
+  assert.equal(guide.resolveStopGuideFilters(cards.INC51, '주간조', '없는 노선').unavailable, true);
+  cards.INC51.shifts.주간조.부평 = [stop('기존 부평', '06:31')];
+  assert.equal(stopsFromLink('center=INC51&shift=주간조&route=부평', cards)[0].Name, '기존 부평');
+});
+
+test('legacy links account for changes to a route service label without guessing ambiguous routes', () => {
+  const cards = { YAN4: { shifts: { 주간조: {
+    가산: [stop('가산', '06:20')],
+    '월곡_(YAN4,5,7,8 단독운행)': [stop('월곡', '06:50')],
+  } } } };
+  const url = 'center=YAN4&shift=주간조&route=월곡_(YAN4,5,7 단독운행)';
+  assert.equal(stopsFromLink(url, cards)[0].Name, '월곡');
+  cards.YAN4.shifts.주간조['월곡_(YAN4,5,7,9 단독운행)'] = [stop('월곡2', '06:52')];
+  assert.equal(stopsFromLink(url, cards)[0].Name, '가산');
+  assert.equal(guide.resolveStopGuideFilters(cards.YAN4, '주간조', '월곡_(YAN4,5,7 단독운행)').unavailable, true);
+});
+
 test('a center directory link keeps first-shift, first-route defaults', () => {
   const stops = stopsFromLink('center=KKW1');
   assert.equal(stops.length, 1);
@@ -85,6 +115,15 @@ test('route matching preserves trailing whitespace present in published data', (
     TST1: { shifts: { 주간조: { 가산: [stop('기본 정류장', '07:00')], '옥길 ': [stop('옥길 정류장', '07:10')] } } },
   });
   assert.equal(stops[0]?.Name, '옥길 정류장');
+});
+
+test('an old Yeoju transfer link resolves to the same afternoon transfer', () => {
+  const cards = { YEO3: { shifts: { 오후조: {
+    동탄: [stop('동탄', '17:00')],
+    'YEO3,4 센터 환승버스_(운행위치확인불가차량)': [stop('환승', '19:00')],
+  } } } };
+  const query = 'center=YEO3&shift=오후조&route=YEO3 센터 환승버스_(운행위치확인불가차량)';
+  assert.equal(stopsFromLink(query, cards)[0].Name, '환승');
 });
 
 test('a failed center index still restores the link from the full data file', async (context) => {
