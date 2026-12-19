@@ -18,6 +18,9 @@
 .list { flex: 1 1 310px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,242px),1fr)); gap: 10px; }
 .list:has(> :nth-child(2)) { flex-basis: 545px; }
 .list:has(> :nth-child(3)) { flex-basis: 100%; }
+@container (min-width: 760px) {
+  .list:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .item {
   display: flex; align-items: center; gap: 12px; color: var(--ink); background: white; border: 1px solid #d8ebe4;
   border-radius: 15px; padding: 15px; min-width: 0; text-decoration: none; box-shadow: 0 3px 7px #00645206;

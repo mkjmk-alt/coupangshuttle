@@ -27,15 +27,6 @@ interface Database {
 }
 type Bindings = { INSIGHTS_DB?: Database; SKIP_DB?: Database };
 
-const descriptions: Record<ProductId, string> = {
-  snack: '출출할 때 챙기는 간식과 음료',
-  battery: '긴 근무에도 든든한 충전 준비',
-  socks: '오래 서 있는 날의 발을 편하게',
-  winter: '추운 날 정류장에서 따뜻하게',
-  summer: '더운 날 시원하게 챙기는 소품',
-  rest: '셔틀에서 잠깐 쉬어 가요',
-  extra: '근무 전에 필요한 물건을 챙겨 보세요',
-};
 const defaults: Settings = {
   enabled: true,
   approval: 'missing',
@@ -43,19 +34,58 @@ const defaults: Settings = {
   slot: '',
   sponsor: { enabled: false, center: '', name: '', detail: '', code: '', from: '', to: '' },
   survey: false,
-  offers: (Object.keys(products) as ProductId[]).map((id) => ({
-    id,
-    enabled: id === 'snack',
-    title: products[id],
-    description: descriptions[id],
-    // The second legacy link has no verified product category. Keep it private until reviewed.
-    url:
-      id === 'snack'
-        ? 'https://link.coupang.com/a/emtytil65c'
-        : id === 'extra'
-          ? 'https://link.coupang.com/a/dSL5YVNH64'
-          : '',
-  })),
+  offers: [
+    {
+      id: 'snack',
+      enabled: true,
+      title: '간식·음료',
+      description: '출출할 때 챙기는 간식과 음료',
+      url: 'https://link.coupang.com/a/emtytil65c',
+    },
+    {
+      id: 'battery',
+      enabled: true,
+      title: '삼성 25W 보조배터리',
+      description: '10,000mAh · 베이지',
+      url: 'https://link.coupang.com/a/jBMiugC9mK',
+    },
+    {
+      id: 'socks',
+      enabled: true,
+      title: '네파 쿠션 양말',
+      description: '남녀공용 중목 · 네이비 5켤레',
+      url: 'https://link.coupang.com/a/jBMj1T1Zsq',
+    },
+    {
+      id: 'winter',
+      enabled: true,
+      title: '마이핫 보온대',
+      description: '주머니에 넣는 핫팩 · 160g 10개',
+      url: 'https://link.coupang.com/a/jBMfxYQiFU',
+    },
+    {
+      id: 'summer',
+      enabled: true,
+      title: '오투아이스 쿨링타올',
+      description: '운동용 쿨타월 · 그레이 1개',
+      url: 'https://link.coupang.com/a/jBMmFyOgZU',
+    },
+    {
+      id: 'rest',
+      enabled: true,
+      title: '슬립핏 암막 수면안대',
+      description: '셔틀에서 쉴 때 쓰는 4D 안대',
+      url: 'https://link.coupang.com/a/jBMlz84SFU',
+    },
+    // Keep the unclassified legacy link private until the operator verifies it.
+    {
+      id: 'extra',
+      enabled: false,
+      title: '자유 품목',
+      description: '근무 전에 필요한 물건을 챙겨 보세요',
+      url: 'https://link.coupang.com/a/dSL5YVNH64',
+    },
+  ],
 };
 
 export function json(body: unknown, status = 200) {

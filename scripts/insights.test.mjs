@@ -101,12 +101,18 @@ test('only valid events, separate private settings and real amounts, no writes w
   const preview = await (await api.GET()).json();
   assert.deepEqual(
     preview.offers.map((o) => o.id),
-    ['snack'],
+    ['snack', 'battery', 'socks', 'winter', 'summer', 'rest'],
   );
   assert.equal(preview.slot, '');
   process.env.NODE_ENV = 'production';
   globalThis.testBindings.SKIP_DB = testDatabase();
-  assert.equal((await (await api.GET()).json()).offers.length, 1);
+  const { offers } = await (await api.GET()).json();
+  assert.equal(offers.length, 6);
+  assert.equal(new Set(offers.map((o) => o.url)).size, 6);
+  for (const offer of offers) assert.match(offer.url, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9_-]+$/);
+  assert.equal(rankOffers(offers, '주간조', 12)[0].id, 'winter');
+  assert.equal(rankOffers(offers, '주간조', 7)[0].id, 'summer');
+  assert.equal(rankOffers(offers, '야간조', 12)[1].id, 'battery');
   const initial = await (await read()).json();
   const settings = initial.settings;
   const update = () => save({ settings, revision: initial.revision });
@@ -168,6 +174,7 @@ test('only valid events, separate private settings and real amounts, no writes w
     assert.equal((await update()).status, 400);
   }
   second.url = 'https://link.coupang.com/a/exampleBattery';
+  settings.offers.find((item) => item.id === 'winter').enabled = false;
   settings.adsense = true;
   assert.equal((await update()).status, 400, 'missing approval and slot');
   settings.approval = 'ready';
@@ -177,7 +184,9 @@ test('only valid events, separate private settings and real amounts, no writes w
   const published = await (await api.GET()).json();
   assert.deepEqual(Object.keys(published).sort(), ['offers', 'slot']);
   assert.equal(published.slot, '1234567890');
-  assert.equal(published.offers.length, 2);
+  assert.equal(published.offers.length, 5);
+  assert.ok(!published.offers.some((o) => o.id === 'winter' || o.id === 'extra'));
+  assert.equal(published.offers.find((o) => o.id === 'battery').url, second.url);
   assert.equal(rankOffers(published.offers, '야간조', 12)[0].id, 'battery');
   const date = kstDay();
   const day = { date, orders: 2, clicks: 20, partners: 2100, adsense: 1000 };

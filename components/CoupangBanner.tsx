@@ -89,7 +89,7 @@ export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift
         <div>
           <div className={styles.label}>광고 · 쿠팡 파트너스</div>
           <h2>오늘의 출근 가방</h2>
-          <p>이 글은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+          <p>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
         </div>
       </div>
       <div className={styles.list}>
