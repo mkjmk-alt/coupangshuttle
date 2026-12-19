@@ -1,6 +1,696 @@
 {
   "entries": [
     {
+      "id": "e4805db5-30be-4ce7-9ad8-ba6cdeb3048b",
+      "timestamp": "2026-12-19 14:01",
+      "source": "automatic",
+      "action": "auto_deploy",
+      "summary": "센터 3개 · 노선 637개 · 정류장 3737개 변경",
+      "stats": {
+        "centersAdded": 0,
+        "centersRemoved": 0,
+        "centersChanged": 3,
+        "routesAdded": 77,
+        "routesRemoved": 100,
+        "routesChanged": 460,
+        "stopsAdded": 602,
+        "stopsRemoved": 791,
+        "stopsChanged": 2344
+      },
+      "affectedCenters": [
+        "ANS4",
+        "ANS5",
+        "ANS8",
+        "BUC1",
+        "BUC2",
+        "CHA1",
+        "CHA2",
+        "CHA3",
+        "CHA8",
+        "CHW1",
+        "CHW3",
+        "CHW4",
+        "DAE1",
+        "DAE2",
+        "DAE3",
+        "DAE4",
+        "DAE6",
+        "DAE7",
+        "DAE8",
+        "DAJ1",
+        "DON1",
+        "ECH1",
+        "ECH2",
+        "ECH3",
+        "ECH4",
+        "GEW2",
+        "GEW3",
+        "GMH1",
+        "GON1",
+        "GON2",
+        "GOY1",
+        "GOY3",
+        "GWJ2",
+        "GWJ4",
+        "GWJ5",
+        "GYS2",
+        "HOB1",
+        "INC11",
+        "INC13",
+        "INC14",
+        "INC15",
+        "INC21",
+        "INC26",
+        "INC28",
+        "INC34",
+        "INC36",
+        "INC39",
+        "INC4",
+        "INC45",
+        "INC48",
+        "INC5",
+        "INC50",
+        "INC52",
+        "KKW1",
+        "KKW3",
+        "MAJ1",
+        "MCN1",
+        "PYT5",
+        "SEN2",
+        "SIH1",
+        "SIH2",
+        "SIH3",
+        "VF15",
+        "YAN4",
+        "YAN5",
+        "YAN7",
+        "YEO3",
+        "YON1"
+      ],
+      "affectedRoutes": [
+        {
+          "fc": "GEW2",
+          "shift": "오후조",
+          "route": "청주",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "구미구평",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "경산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "다사",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "구미옥계",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "구미도량",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "구미송정",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "명덕",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "북비산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "주간조",
+          "route": "반야월",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "심야조",
+          "route": "수성",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "오후조",
+          "route": "북구B",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "오후조",
+          "route": "구미구평",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "오후조",
+          "route": "북구A",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE2",
+          "shift": "오후조",
+          "route": "명덕",
+          "change": "changed"
+        },
+        {
+          "fc": "INC45",
+          "shift": "주간조",
+          "route": "계양",
+          "change": "changed"
+        },
+        {
+          "fc": "INC15",
+          "shift": "오후조",
+          "route": "검암_(1/1부터운행)",
+          "change": "added"
+        },
+        {
+          "fc": "INC15",
+          "shift": "오후조",
+          "route": "강서_(1/1부터미운행)",
+          "change": "added"
+        },
+        {
+          "fc": "INC15",
+          "shift": "오후조",
+          "route": "강서",
+          "change": "removed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "주간숏(퇴근만운행)",
+          "route": "칠곡",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "주간숏(퇴근만운행)",
+          "route": "명덕",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "주간숏(퇴근만운행)",
+          "route": "북비산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "주간숏(퇴근만운행)",
+          "route": "경대",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "주간조",
+          "route": "칠곡",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "주간조",
+          "route": "북비산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "오후조",
+          "route": "구미송정",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE4",
+          "shift": "오후조",
+          "route": "구미구평",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "현풍",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "남구/서구",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "북비산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "이시아/연경",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "양산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "울산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "진주",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "대곡",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "신암",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "칠곡",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "산격대우",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "중구",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "수성",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "창녕",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "명덕",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "사월",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "성서",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "상주",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "동구",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "죽전",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "서구",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "주간조",
+          "route": "월성",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "심야조",
+          "route": "현풍",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "다사",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "현풍",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "북비산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "대곡",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "칠곡",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "산격대우",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "수성",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "구미구평",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "창녕",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "명덕",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "경주",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "사월",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "파동",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "경산",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "동구",
+          "change": "changed"
+        },
+        {
+          "fc": "YEO3",
+          "shift": "오후조",
+          "route": "YEO3,4 센터 환승버스_(운행위치확인불가차량)",
+          "change": "changed"
+        },
+        {
+          "fc": "GOY3",
+          "shift": "오후조",
+          "route": "방화",
+          "change": "changed"
+        },
+        {
+          "fc": "GOY3",
+          "shift": "오후조",
+          "route": "미아",
+          "change": "changed"
+        },
+        {
+          "fc": "GOY3",
+          "shift": "오후조",
+          "route": "백석",
+          "change": "changed"
+        },
+        {
+          "fc": "INC39",
+          "shift": "심야조",
+          "route": "부평간석_(12/10부터운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "INC39",
+          "shift": "심야조",
+          "route": "신중동_(12/10부터미운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "INC39",
+          "shift": "심야조",
+          "route": "부평간석",
+          "change": "added"
+        },
+        {
+          "fc": "INC39",
+          "shift": "주간조",
+          "route": "서창/만수",
+          "change": "changed"
+        },
+        {
+          "fc": "INC39",
+          "shift": "주간조",
+          "route": "서창/만수_(12/13부터운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "GYS2",
+          "shift": "주간숏(퇴근만 운행)",
+          "route": "동구",
+          "change": "changed"
+        },
+        {
+          "fc": "GWJ4",
+          "shift": "오후조",
+          "route": "지원(통합)",
+          "change": "changed"
+        },
+        {
+          "fc": "HOB1",
+          "shift": "오후숏_(퇴근편도)",
+          "route": "수원/기흥",
+          "change": "added"
+        },
+        {
+          "fc": "HOB1",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "수원/기흥",
+          "change": "added"
+        },
+        {
+          "fc": "INC36",
+          "shift": "주간조",
+          "route": "만수",
+          "change": "changed"
+        },
+        {
+          "fc": "INC36",
+          "shift": "주간조",
+          "route": "검단",
+          "change": "changed"
+        },
+        {
+          "fc": "INC36",
+          "shift": "오후숏_(퇴근편도)",
+          "route": "구월",
+          "change": "removed"
+        },
+        {
+          "fc": "INC36",
+          "shift": "오후숏_(퇴근편도)",
+          "route": "주안",
+          "change": "removed"
+        },
+        {
+          "fc": "INC36",
+          "shift": "오후숏_(퇴근편도)",
+          "route": "신중동",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "남양주/구리_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "노원/상봉_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "수유/길음_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "군자_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "노원/상봉_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "남오산_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "의정부_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "수유/길음_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "건대/성남_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "의정부_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "대림_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "평택_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "남오산_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "군자_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "산본/신갈_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "평택_(YAN4,5,7 단독운행)",
+          "change": "removed"
+        },
+        {
+          "fc": "YAN4",
+          "shift": "주간조",
+          "route": "건대/성남_(YAN4,5,7,8 단독운행)",
+          "change": "added"
+        }
+      ]
+    },
+    {
       "id": "c905c762-dee3-484f-ad81-d38a208313e6",
       "timestamp": "2026-12-18 12:32",
       "source": "manual",
