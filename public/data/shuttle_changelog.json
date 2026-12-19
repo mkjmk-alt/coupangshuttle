@@ -1,6 +1,709 @@
 {
   "entries": [
     {
+      "id": "2b3854ad-acff-4cdb-93fd-c06c56acf96c",
+      "timestamp": "2026-12-19 17:21",
+      "source": "automatic",
+      "action": "auto_deploy",
+      "summary": "센터 20개 · 노선 360개 · 정류장 800개 변경",
+      "stats": {
+        "centersAdded": 0,
+        "centersRemoved": 0,
+        "centersChanged": 20,
+        "routesAdded": 0,
+        "routesRemoved": 0,
+        "routesChanged": 360,
+        "stopsAdded": 0,
+        "stopsRemoved": 0,
+        "stopsChanged": 800
+      },
+      "affectedCenters": [
+        "ANS4",
+        "ANS5",
+        "ANS8",
+        "BUC2",
+        "CAL1",
+        "CHA1",
+        "CHA2",
+        "CHA3",
+        "CHA6",
+        "CHA8",
+        "CHA9",
+        "CHW1",
+        "CHW2",
+        "CHW3",
+        "CHW4",
+        "DAE1",
+        "DAE2",
+        "DAE3",
+        "DAE6",
+        "DAE7",
+        "DAE8",
+        "DAJ1",
+        "DON1",
+        "ECH2",
+        "GMH1",
+        "GON1",
+        "GOY1",
+        "GOY3",
+        "GWJ2",
+        "GWJ4",
+        "GWJ5",
+        "GYS1",
+        "GYS2",
+        "GYS3",
+        "HOB1",
+        "INC11",
+        "INC14",
+        "INC15",
+        "INC17",
+        "INC21",
+        "INC22",
+        "INC26",
+        "INC28",
+        "INC30",
+        "INC31",
+        "INC32",
+        "INC34",
+        "INC36",
+        "INC39",
+        "INC4",
+        "INC41",
+        "INC42",
+        "INC43",
+        "INC48",
+        "INC49",
+        "INC5",
+        "INC50",
+        "INC51",
+        "INC52",
+        "KKW1",
+        "KKW5",
+        "MAJ1",
+        "MCN1",
+        "PYT1",
+        "PYT2",
+        "SEL1",
+        "SEN2",
+        "SIH1",
+        "SIH2",
+        "TW1",
+        "VF15",
+        "VF199",
+        "YAN4",
+        "YAN5",
+        "YAS1",
+        "YEO1",
+        "YEO2",
+        "YEO3",
+        "YON1",
+        "YON3",
+        "YON5"
+      ],
+      "affectedRoutes": [
+        {
+          "fc": "INC41",
+          "shift": "오후조",
+          "route": "파주_(32,41,42,43센터 단독운행)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC41",
+          "shift": "오후조",
+          "route": "김포_(32,41,42,43센터 단독운행)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC41",
+          "shift": "오후조",
+          "route": "구파발_(32,41,42,43센터 단독운행)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC41",
+          "shift": "오후조",
+          "route": "마포_(32,41,42,43센터 단독운행)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC41",
+          "shift": "주간조",
+          "route": "강서/화곡_(32,41,42,43센터 단독운행)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC41",
+          "shift": "주간조",
+          "route": "동인천_(30센터 경유)",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "김해2",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "김해1",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "창원1",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "동래/구포/사상",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "창원1",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "창원1 (은아아파트 출발)",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "김해3",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW2",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "창원1",
+          "change": "changed"
+        },
+        {
+          "fc": "KKW5",
+          "shift": "오후조",
+          "route": "수원",
+          "change": "changed"
+        },
+        {
+          "fc": "SIH2",
+          "shift": "오후조",
+          "route": "반월",
+          "change": "changed"
+        },
+        {
+          "fc": "SIH2",
+          "shift": "주간조",
+          "route": "신대방",
+          "change": "changed"
+        },
+        {
+          "fc": "SIH2",
+          "shift": "주간조",
+          "route": "반월",
+          "change": "changed"
+        },
+        {
+          "fc": "GWJ2",
+          "shift": "오후조",
+          "route": "오치",
+          "change": "changed"
+        },
+        {
+          "fc": "YAN5",
+          "shift": "주간조",
+          "route": "월곡_(YAN4,5,7,8 단독운행)",
+          "change": "changed"
+        },
+        {
+          "fc": "VF15",
+          "shift": "오후조",
+          "route": "오치",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "장유",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "진해2",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "진주1",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "서면",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "동래",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "창원2",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "창원3",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "명지1",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "창원1",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "다대",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "오후조",
+          "route": "남포",
+          "change": "changed"
+        },
+        {
+          "fc": "CHW1",
+          "shift": "주간조",
+          "route": "창원1-1",
+          "change": "changed"
+        },
+        {
+          "fc": "DAE7",
+          "shift": "오후조",
+          "route": "상주",
+          "change": "changed"
+        },
+        {
+          "fc": "ANS8",
+          "shift": "주간조",
+          "route": "안양",
+          "change": "changed"
+        },
+        {
+          "fc": "ANS8",
+          "shift": "오후조",
+          "route": "안양",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "심야조",
+          "route": "경산",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "심야조",
+          "route": "동구",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "주간조",
+          "route": "경산",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "주간조",
+          "route": "동구",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "오후조",
+          "route": "경산",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "오후조",
+          "route": "동구",
+          "change": "changed"
+        },
+        {
+          "fc": "GYS1",
+          "shift": "주간숏(퇴근만운행)",
+          "route": "경산",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "성남/분당",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "군자",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "죽전",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "수원B",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "수원역",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "수원시청",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "포곡",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "군자/천호",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "죽전",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "수원역",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "오산",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "수원시청",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "포곡",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "신길",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "포곡",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "용인",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "오산",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "상록수/선부/안산역",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "군자/천호",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "한숲/오산/병점/수원",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "용인/수원",
+          "change": "changed"
+        },
+        {
+          "fc": "YON3",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "오산",
+          "change": "changed"
+        },
+        {
+          "fc": "INC28",
+          "shift": "오후조_(오후숏출근시함께이용)",
+          "route": "원미",
+          "change": "changed"
+        },
+        {
+          "fc": "INC28",
+          "shift": "주간조",
+          "route": "강서",
+          "change": "changed"
+        },
+        {
+          "fc": "INC28",
+          "shift": "주간조",
+          "route": "동수",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조(퇴근만운행)",
+          "route": "계양_(추가퇴근)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조(퇴근만운행)",
+          "route": "구로_(추가퇴근)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조(퇴근만운행)",
+          "route": "가좌_(추가퇴근)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조(퇴근만운행)",
+          "route": "계산_(추가퇴근)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조(퇴근만운행)",
+          "route": "부천시청_(추가퇴근)",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조",
+          "route": "부평",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조",
+          "route": "구월",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "오후조",
+          "route": "당하",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "주간조",
+          "route": "부평",
+          "change": "changed"
+        },
+        {
+          "fc": "INC4",
+          "shift": "주간조",
+          "route": "간석",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "성남/분당",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "군자",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "죽전",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "수원B",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "수원역",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "수원시청",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "오후조_(심야숏퇴근시함께이용)",
+          "route": "포곡",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "군자/천호",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "죽전",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "수원역",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "오산",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "수원시청",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "포곡",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간조_(주간숏출근시함께이용)",
+          "route": "신길",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "포곡",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "용인",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "심야조_(심야숏출근시함께이용)",
+          "route": "오산",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "상록수/선부/안산역",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "군자/천호",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "한숲/오산/병점/수원",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "용인/수원",
+          "change": "changed"
+        },
+        {
+          "fc": "YON5",
+          "shift": "주간숏_(퇴근편도)",
+          "route": "오산",
+          "change": "changed"
+        }
+      ]
+    },
+    {
       "id": "e4805db5-30be-4ce7-9ad8-ba6cdeb3048b",
       "timestamp": "2026-12-19 14:01",
       "source": "automatic",

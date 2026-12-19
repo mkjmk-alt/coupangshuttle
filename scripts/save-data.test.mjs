@@ -97,3 +97,32 @@ test('a separate time update leaves an entire non-conflicting correction intact'
   const writes = await merge(t, [first, second, third], official, current);
   assert.deepEqual(JSON.parse(writes['shuttle_data.json']), center([...current.slice(0, 2), official[2]]));
 });
+
+test('editor merge blocks missing or empty centers before any writes', async t => {
+  const official = center([first]);
+  const current = { ...official, B: { ...official.FC, code: 'B' } };
+  const writes = fakeRepository(t, {
+    'shuttle_base.json': current, 'shuttle_update.json': official, 'shuttle_data.json': current,
+  });
+  assert.equal((await admin({ type: 'merge' })).status, 400);
+  assert.deepEqual(writes, {});
+  official.B = { code: 'B', shifts: { day: { r: [] } } };
+  assert.equal((await admin({ type: 'merge' })).status, 400);
+  assert.deepEqual(writes, {});
+});
+
+test('editor recomputes both adjacent distances with final coordinates and retains passenger guidance', async t => {
+  const original = [first, second, { ...first, Name: '센터', Order: 3, Time: '07:45' }].map((s, i) => ({
+    ...s, Latitude: String(37 + i / 100), Longitude: i === 1 ? '12' : '127',
+    'Distance (km)': 9000, 'Naver Map': 'old', Remarks: '현실 불가능한 속도 (시속 9000km/h 예상)',
+  }));
+  const repaired = [...original];
+  repaired[1] = { ...original[1], Longitude: '127', Remarks: '참고 위치 · 안내를 확인하세요.' };
+  const official = original.map(s => ({ ...s, 'Naver Map': 'new' }));
+  const writes = await merge(t, original, official, repaired);
+  const result = JSON.parse(writes['shuttle_data.json']).FC.shifts.주간조.노선;
+  assert.deepEqual(result.map(s => s['Distance (km)']), [0, 1.11, 1.11]);
+  assert.equal(result[1].Remarks, repaired[1].Remarks);
+  assert.ok(result[1]['Naver Map'].endsWith('37.01,127'));
+  assert.doesNotMatch(result[2].Remarks, /속도/);
+});

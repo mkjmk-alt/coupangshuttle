@@ -1,16 +1,22 @@
 import datetime
+import math
+from urllib.parse import quote
 import json
 import os
 import re
 import shutil
+import tempfile
 import uuid
+from pathlib import Path
 
-BASE_FILE = 'public/data/shuttle_base.json'
-UPDATE_FILE = 'public/data/shuttle_update.json'
-MANUAL_FILE = 'public/data/shuttle_manual.json'
-OUTPUT_FILE = 'public/data/shuttle_data.json'
-META_FILE = 'public/data/shuttle_meta.json'
-CHANGELOG_FILE = 'public/data/shuttle_changelog.json'
+DATA_DIR = Path(__file__).resolve().parents[1] / 'public' / 'data'
+MAX_ASSET_BYTES = 25 * 1024 * 1024
+BASE_FILE = DATA_DIR / 'shuttle_base.json'
+UPDATE_FILE = DATA_DIR / 'shuttle_update.json'
+MANUAL_FILE = DATA_DIR / 'shuttle_manual.json'
+OUTPUT_FILE = DATA_DIR / 'shuttle_data.json'
+META_FILE = DATA_DIR / 'shuttle_meta.json'
+CHANGELOG_FILE = DATA_DIR / 'shuttle_changelog.json'
 MAX_CHANGE_LOG_ENTRIES = 100
 
 def load_json(path):
@@ -137,7 +143,7 @@ def summarize_data_changes(before, after):
         ),
     }
 
-def append_change_log(timestamp, before, after):
+def build_change_log(timestamp, before, after):
     changes = summarize_data_changes(before, after)
     change_log = load_json(CHANGELOG_FILE)
     if not isinstance(change_log, dict):
@@ -158,10 +164,8 @@ def append_change_log(timestamp, before, after):
     }
     change_log["entries"] = [entry, *entries][:MAX_CHANGE_LOG_ENTRIES]
 
-    with open(CHANGELOG_FILE, 'w', encoding='utf-8') as f:
-        json.dump(change_log, f, ensure_ascii=False, indent=2)
+    return change_log
 
-    return entry
 
 def departure_minutes(stop):
     match = re.fullmatch(r'([01]?\d|2[0-3]):([0-5]\d)', str(stop.get('Time', '')).strip())
@@ -200,7 +204,7 @@ def merge_stops(base_stops, update_stops, manual_stops):
     manual_dict = {get_stop_key(s): s for s in manual_stops}
     
     # Keep a location and its directions together, even when just the photo changed.
-    location_fields = ('Latitude', 'Longitude', 'Address', 'Naver Map', 'Kakao Map')
+    location_fields = ('Latitude', 'Longitude', 'Address')
     final_stops = []
     for stop in update_stops:
         key = get_stop_key(stop)
@@ -213,7 +217,7 @@ def merge_stops(base_stops, update_stops, manual_stops):
         merged = dict(stop)
         moved = any(base_match.get(k) != stop.get(k) for k in location_fields)
         for field, value in manual_match.items():
-            if moved and field in (*location_fields, 'Distance (km)', 'Remarks'):
+            if moved and field in (*location_fields, 'Naver Map', 'Kakao Map', 'Distance (km)', 'Remarks'):
                 continue
             if base_match.get(field) == stop.get(field) and base_match.get(field) != value:
                 merged[field] = value
@@ -233,16 +237,128 @@ def merge_stops(base_stops, update_stops, manual_stops):
                            for merged, official in zip(final_stops, update_stops)]
     return final_stops
 
-def merge_data():
+def coordinates(stop):
+    try:
+        lat, lng = float(stop['Latitude']), float(stop['Longitude'])
+        if 33 <= lat <= 39 and 124 <= lng <= 132:
+            return lat, lng
+    except (KeyError, TypeError, ValueError, OverflowError):
+        pass
+    return None
+
+
+def segment_km(a, b):
+    if not a or not b:
+        return 0
+    x, y, u, v = map(math.radians, (*a, *b))
+    h = math.sin((u - x) / 2) ** 2 + math.cos(x) * math.cos(u) * math.sin((v - y) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(h))
+
+
+# Only remove machine-generated diagnostics. Keep operational and manual notices.
+SEGMENT_WARNING = re.compile(
+    r'(?:^|, )(?:전 정류장\(.*?\)과 간격 너무 멂 \([\d.]+km\)'
+    r'|현실 불가능한 속도 \(시속 \d+km/h 예상\)'
+    r'|동일 시간대 위치 차이 \([\d.]+km\)|시간 데이터 역행 \([^)]*\))'
+)
+
+
+def refresh_route(stops):
+    """Derive both sides of an edited point, with a hard break at missing points."""
+    if not any('Distance (km)' in s or 'Naver Map' in s or 'Kakao Map' in s for s in stops):
+        return stops  # Legacy schedules that have no derived fields.
+    result = []
+    previous = None
+    for source in stops:
+        stop = dict(source)
+        point = coordinates(stop)
+        km = segment_km(previous, point)
+        if point:
+            pair = f"{stop['Latitude']},{stop['Longitude']}"
+            stop['Naver Map'] = f'https://map.naver.com/v5/search/{pair}'
+            stop['Kakao Map'] = f"https://map.kakao.com/link/map/{quote(stop['Name'])},{pair}"
+        else:
+            stop['Naver Map'] = stop['Kakao Map'] = ''
+            if stop.get('Latitude') or stop.get('Longitude'):
+                stop['Latitude'] = stop['Longitude'] = ''
+                stop['Remarks'] = stop.get('Remarks') or '좌표 없음'
+        value = round(km, 2) if km else 0
+        if stop.get('Distance (km)') != value:
+            # The original thresholds may be user-defined. Retire only stale
+            # segment warnings. The editor checks the new speed from the points.
+            if stop.get('Remarks'):
+                stop['Remarks'] = SEGMENT_WARNING.sub('', stop['Remarks']).strip(', ')
+            stop['Distance (km)'] = value
+        result.append(stop)
+        previous = point
+    return result
+
+
+def validate_update(base, current, update):
+    if not isinstance(update, dict) or not update:
+        raise ValueError("배포할 셔틀 자료가 비어 있습니다.")
+    missing = (current.keys() | base.keys()) - update.keys()
+    if missing:
+        raise ValueError(f"기존 센터 누락으로 병합 중단 ({', '.join(sorted(missing))})")
+    for code, fc in update.items():
+        if not isinstance(fc, dict) or fc.get('code') != code:
+            raise ValueError(f"{code}의 센터 코드가 일치하지 않습니다.")
+        shifts = fc.get('shifts')
+        if not isinstance(shifts, dict) or not shifts:
+            raise ValueError(f"{code}의 근무조가 비어 있습니다.")
+        for routes in shifts.values():
+            if not isinstance(routes, dict) or not routes:
+                raise ValueError(f"{code}의 노선이 비어 있습니다.")
+            for stops in routes.values():
+                if (not isinstance(stops, list) or not stops
+                        or any(not isinstance(s, dict) or not isinstance(s.get('Name'), str)
+                               or not s['Name'].strip() for s in stops)):
+                    raise ValueError(f"{code}의 정류장이 비어 있습니다.")
+
+
+def install_files(files):
+    """Stage the entire update alongside the targets. Publish metadata last."""
+    with tempfile.TemporaryDirectory(dir=Path(OUTPUT_FILE).parent) as temp:
+        staging = Path(temp)
+        backups = staging / "backup"
+        backups.mkdir()
+        for target, content in files.items():
+            if len(content) > MAX_ASSET_BYTES:
+                raise ValueError(f"{target.name} 파일이 Cloudflare Pages의 25MiB 제한을 넘었습니다.")
+            if target.is_symlink():
+                raise ValueError(f"연결된 파일은 교체할 수 없습니다 ({target.name}).")
+            (staging / target.name).write_bytes(content)
+            if target.exists():
+                shutil.copy2(target, backups / target.name)
+        replaced = []
+        try:
+            for target in files:
+                os.replace(staging / target.name, target)
+                replaced.append(target)
+        except BaseException:
+            for target in reversed(replaced):
+                backup = backups / target.name
+                if backup.exists():
+                    os.replace(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
+            raise
+
+
+def encoded(value, compact=False):
+    options = {"separators": (",", ":")} if compact else {"indent": 2}
+    return (json.dumps(value, ensure_ascii=False, allow_nan=False, **options) + "\n").encode("utf-8")
+
+
+def merge_data(candidate=None):
     base = load_json(BASE_FILE)
-    update = load_json(UPDATE_FILE)
+    source = Path(UPDATE_FILE).read_bytes() if candidate is None else candidate
+    update = json.loads(source)
     manual = load_json(MANUAL_FILE)
     current = load_json(OUTPUT_FILE)
     
-    if not update:
-        print("Update file is empty or missing. Aborting.")
-        return
-        
+    validate_update(base, current, update)
+
     final_data = {}
     
     for fc_code, update_fc in update.items():
@@ -254,7 +370,10 @@ def merge_data():
         base_center = base_fc.get('center', {})
         manual_center = manual_fc.get('center', {})
         
-        final_center = update_center if update_center != base_center else (manual_center or update_center)
+        # Current may include newer official changes than the stored manual snapshot.
+        active_center = current.get(fc_code, {}).get('center', manual_center)
+        final_center = (active_center if manual_center and active_center and update_center == base_center
+                        else update_center)
         
         final_shifts = {}
         update_shifts = update_fc.get('shifts', {})
@@ -274,7 +393,8 @@ def merge_data():
                     current_routes = current.get(fc_code, {}).get("shifts", {}).get(shift_name, {})
                     manual_stops = current_routes.get(route_name, manual_stops)
                 
-                final_routes[route_name] = merge_stops(base_stops, update_stops, manual_stops)
+                merged = merge_stops(base_stops, update_stops, manual_stops)
+                final_routes[route_name] = refresh_route(merged)
                 
             final_shifts[shift_name] = final_routes
             
@@ -287,28 +407,20 @@ def merge_data():
     kst = datetime.timezone(datetime.timedelta(hours=9))
     timestamp = datetime.datetime.now(kst).strftime("%Y-%m-%d %H:%M")
 
-    with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
-        # Keep the public timetable compact as the number of routes grows.
-        json.dump(final_data, f, ensure_ascii=False, separators=(',', ':'))
-        f.write('\n')
-
-    change_log_entry = append_change_log(timestamp, current, final_data)
-    print(f"Change log recorded: {change_log_entry['summary']}")
-
-    # 다음 업데이트에서 "공식 변경"과 "수동 보정"을 정확히 구분할 수 있도록
-    # 이번 공식 추출본을 새로운 비교 기준으로 보관한다.
-    shutil.copy2(UPDATE_FILE, BASE_FILE)
-    
-    # Update shuttle_meta.json with the current automatic-deployment timestamp.
-    # Preserve the latest manual-change timestamp so the two histories remain separate.
+    change_log = build_change_log(timestamp, current, final_data)
     metadata = load_json(META_FILE)
     if not isinstance(metadata, dict):
         metadata = {}
     metadata["lastUpdated"] = timestamp
     metadata["lastAutoDeploy"] = timestamp
     metadata.setdefault("lastManualChange", None)
-    with open(META_FILE, 'w', encoding='utf-8') as f:
-        json.dump(metadata, f, ensure_ascii=False, indent=2)
+    files = {Path(UPDATE_FILE): source} if candidate is not None else {}
+    files[Path(BASE_FILE)] = source
+    files[Path(OUTPUT_FILE)] = encoded(final_data, compact=True)
+    files[Path(CHANGELOG_FILE)] = encoded(change_log)
+    files[Path(META_FILE)] = encoded(metadata)
+    install_files(files)
+    print(f"Change log recorded: {change_log['entries'][0]['summary']}")
     print(f"Metadata timestamp updated to: {timestamp}")
         
     print(f"Merge successful! Saved to {OUTPUT_FILE}")

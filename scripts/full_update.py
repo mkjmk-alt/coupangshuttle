@@ -1,15 +1,21 @@
-import glob
+import hashlib
+import re
+from pathlib import Path
 import json
 import os
-import shutil
 import subprocess
 import sys
 from datetime import datetime
 
+if __package__:
+    from .shuttle_merger import merge_data
+else:
+    from shuttle_merger import merge_data
+
 
 TARGET_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_SOURCE_DIR = os.path.abspath(
-    os.path.join(TARGET_DIR, "..", "CoupangShuttleTool")
+    os.path.join(TARGET_DIR, "..", "CoupangShuttleExtractor")
 )
 SOURCE_BASE_DIR = os.environ.get(
     "COUPANG_SHUTTLE_SOURCE_DIR",
@@ -29,20 +35,46 @@ class UpdateError(RuntimeError):
     pass
 
 
-def get_latest_shuttle_json():
-    """Find the newest extracted map JSON in CoupangShuttleTool."""
-    folders = glob.glob(os.path.join(SOURCE_BASE_DIR, "20*_*"))
-    if not folders:
-        return None
+def verified_input():
+    """Read only the run explicitly marked complete by the extractor."""
+    root = Path(SOURCE_BASE_DIR)
+    try:
+        state = json.loads((root / "latest_extraction.json").read_text(encoding="utf-8"))
+        if (not isinstance(state, dict) or state.get("ready") is not True
+                or state.get("limited") is not False or state.get("failed") != {}
+                or not isinstance(state.get("catalog"), dict)):
+            raise UpdateError("전체 추출이 완료되지 않아 자동 배포를 중단했습니다.")
+        for field in ("fresh", "unregistered"):
+            codes = state.get(field)
+            if (not isinstance(codes, list) or not all(isinstance(c, str) and c for c in codes)
+                    or len(codes) != len(set(codes))):
+                raise UpdateError("추출 기록의 센터 목록 형식이 올바르지 않습니다.")
+        fresh, empty = set(state["fresh"]), set(state["unregistered"])
+        if not fresh or fresh & empty or fresh | empty != set(state["catalog"]):
+            raise UpdateError("전체 센터의 조회 결과를 확인할 수 없습니다.")
+        name = state["folder"]
+        if not re.fullmatch(r"\d{8}_\d{4}(?:_\d{2,})?", name):
+            raise UpdateError("잘못된 추출 폴더 이름입니다.")
+        folder = root / name
+        path = folder / f"shuttle_data_{name}.json"
+        if folder.is_symlink() or path.is_symlink():
+            raise UpdateError("연결된 추출 경로를 사용할 수 없습니다.")
+        manifest = json.loads((folder / "extraction.json").read_text(encoding="utf-8"))
+        if manifest != state:
+            raise UpdateError("추출 실행 정보가 일치하지 않습니다.")
+        content = path.read_bytes()
+        if hashlib.sha256(content).hexdigest() != state["sha256"]:
+            raise UpdateError("검증 후 추출 파일이 변경됐습니다.")
+        data = json.loads(content)
+        if set(data) != fresh or any(not fc.get("shifts") for fc in data.values()):
+            raise UpdateError("추출 파일의 센터 목록 또는 근무조가 올바르지 않습니다.")
+        return path, content
+    except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise UpdateError(f"완료된 전체 추출 기록을 읽지 못했습니다. {exc}") from exc
 
-    candidates = []
-    for folder in folders:
-        candidates.extend(
-            glob.glob(os.path.join(folder, "shuttle_data_*.json"))
-        )
-    if not candidates:
-        return None
-    return max(candidates, key=os.path.getmtime)
+
+def get_latest_shuttle_json():
+    return str(verified_input()[0])
 
 
 def run_command(args, cwd=TARGET_DIR, check=True):
@@ -88,20 +120,9 @@ def main():
         branch = run_command(["git", "branch", "--show-current"]).stdout.strip()
         if branch != "main":
             raise UpdateError("자동 배포는 main 브랜치에서 실행해 주세요.")
-        source_json = get_latest_shuttle_json()
-        if not source_json:
-            raise UpdateError(
-                "CoupangShuttleTool에서 최신 shuttle_data_*.json을 "
-                "찾을 수 없습니다."
-            )
+        source_json, content = verified_input()
         print(f"Latest source: {source_json}", flush=True)
-
-        update_path = os.path.join(PUBLIC_DATA_DIR, "shuttle_update.json")
-        shutil.copy2(source_json, update_path)
-        print(f"Copied update data: {update_path}", flush=True)
-
-        merger_path = os.path.join(TARGET_DIR, "scripts", "shuttle_merger.py")
-        run_command([sys.executable, merger_path])
+        merge_data(content)
         last_updated = validate_metadata()
         print(f"Metadata timestamp: {last_updated}", flush=True)
 
@@ -150,7 +171,7 @@ def main():
             flush=True,
         )
         return 0
-    except (OSError, shutil.Error, UpdateError) as exc:
+    except (OSError, ValueError, UpdateError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr, flush=True)
         return 1
 

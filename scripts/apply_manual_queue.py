@@ -5,6 +5,11 @@ import sys
 import uuid
 from pathlib import Path
 
+if __package__:
+    from .shuttle_merger import refresh_route
+else:
+    from shuttle_merger import refresh_route
+
 
 MAX_CHANGE_LOG_ENTRIES = 100
 MAX_STOP_CHANGES = 500
@@ -172,7 +177,9 @@ def apply_queue(root):
             if "previousStops" not in patch:
                 continue
             existing = route_stops(data, patch["fc"], patch["shift"], patch["route"])
-            if existing != patch["previousStops"] and existing != patch.get("stops"):
+            pending = patch.get("stops")
+            expected = refresh_route(pending) if isinstance(pending, list) else pending
+            if existing != patch["previousStops"] and existing != expected:
                 stale = True
                 break
         if stale:
@@ -197,6 +204,7 @@ def apply_queue(root):
                 after_stops = patch.get("stops")
             if not isinstance(after_stops, list):
                 raise ValueError(f"Invalid route stops: {queue_file.name}")
+            after_stops = refresh_route(after_stops)
             if before_stops == after_stops:
                 continue
 

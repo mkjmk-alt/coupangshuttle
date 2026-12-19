@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { findNewTimingIssue } from '@/utils/dataSummary';
+import { distanceKm, findNewTimingIssue, getStopCoordinates, getStopMapLinks } from '@/utils/dataSummary';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -205,8 +205,8 @@ function getStopKey(stop: Stop): string {
   return `${String(stop.Order ?? '')}_${stop.Name ?? ''}`;
 }
 
-const locationFields = ['Latitude', 'Longitude', 'Address', 'Naver Map', 'Kakao Map'];
-const dependentFields = new Set([...locationFields, 'Distance (km)', 'Remarks']);
+const locationFields = ['Latitude', 'Longitude', 'Address'];
+const dependentFields = new Set([...locationFields, 'Naver Map', 'Kakao Map', 'Distance (km)', 'Remarks']);
 
 // Keep this reconciliation consistent with scripts/shuttle_merger.py.
 function mergeStops(base: Stop[], update: Stop[], manual?: Stop[]) {
@@ -243,6 +243,47 @@ function mergeStops(base: Stop[], update: Stop[], manual?: Stop[]) {
   return combined;
 }
 
+// Only the final pair of adjacent points determines a segment. Other stop
+// fields (notably the operator's passenger notices) are retained verbatim.
+function refreshRoute(stops: Stop[]): Stop[] {
+  if (!stops.some(s => 'Distance (km)' in s || 'Kakao Map' in s || 'Naver Map' in s)) return stops;
+  return stops.map((source, index) => {
+    const stop = { ...source };
+    const point = getStopCoordinates(stop.Latitude, stop.Longitude);
+    const links = getStopMapLinks({ Name: stop.Name ?? '', Latitude: stop.Latitude, Longitude: stop.Longitude });
+    stop['Naver Map'] = links?.naver ?? '';
+    stop['Kakao Map'] = links?.kakao ?? '';
+    if (!point && (stop.Latitude || stop.Longitude)) {
+      stop.Latitude = stop.Longitude = '';
+      stop.Remarks ||= '좌표 없음';
+    }
+    const previous = stops[index - 1];
+    const before = previous && getStopCoordinates(previous.Latitude, previous.Longitude);
+    const km = before && point ? distanceKm(before, point) : 0;
+    const value = Math.round(km * 100) / 100;
+    if (stop['Distance (km)'] !== value) {
+      if (typeof stop.Remarks === 'string') {
+        stop.Remarks = stop.Remarks.replace(
+          /(?:^|, )(?:전 정류장\(.*?\)과 간격 너무 멂 \([\d.]+km\)|현실 불가능한 속도 \(시속 \d+km\/h 예상\)|동일 시간대 위치 차이 \([\d.]+km\)|시간 데이터 역행 \([^)]*\))/g,
+          '',
+        ).replace(/^(?:, )+|(?:, )+$/g, '');
+      }
+      stop['Distance (km)'] = value;
+    }
+    return stop;
+  });
+}
+
+function completeUpdate(base: ShuttleData, current: ShuttleData, update: ShuttleData) {
+  const known = [...Object.keys(base), ...Object.keys(current)];
+  if (known.some(code => !Object.hasOwn(update, code))) return false;
+  return Object.entries(update).every(([code, fc]) => fc?.code === code
+    && isObject(fc.shifts) && Object.keys(fc.shifts).length > 0
+    && Object.values(fc.shifts).every(routes => isObject(routes) && Object.keys(routes).length > 0
+      && Object.values(routes).every(stops => Array.isArray(stops) && stops.length > 0
+        && stops.every(s => typeof s?.Name === 'string' && s.Name.trim()))));
+}
+
 function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData, current: ShuttleData): ShuttleData {
   const mergedData: ShuttleData = {};
 
@@ -252,9 +293,9 @@ function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData, 
     const updateCenter = updateFc.center ?? {};
     const baseCenter = baseFc.center ?? {};
     const manualCenter = manualFc.center ?? {};
-    const finalCenter = !jsonEquals(updateCenter, baseCenter)
-      ? updateCenter
-      : (Object.keys(manualCenter).length > 0 ? manualCenter : updateCenter);
+    const activeCenter = current[fc]?.center ?? manualCenter;
+    const finalCenter = Object.keys(manualCenter).length && Object.keys(activeCenter).length
+      && jsonEquals(updateCenter, baseCenter) ? activeCenter : updateCenter;
 
     const finalShifts: Record<string, Record<string, Stop[]>> = {};
     const updateShifts = updateFc.shifts ?? {};
@@ -267,7 +308,7 @@ function mergeData(base: ShuttleData, update: ShuttleData, manual: ShuttleData, 
         const baseStops = baseShifts[shift]?.[route] ?? [];
         const previousEdit = manualShifts[shift]?.[route];
         const manualStops = previousEdit && (current[fc]?.shifts?.[shift]?.[route] ?? previousEdit);
-        finalRoutes[route] = mergeStops(baseStops, updateStops, manualStops);
+        finalRoutes[route] = refreshRoute(mergeStops(baseStops, updateStops, manualStops));
       }
       finalShifts[shift] = finalRoutes;
     }
@@ -670,6 +711,12 @@ export async function POST(request: Request) {
         );
       }
 
+      if (!completeUpdate(base, current, update)) {
+        return NextResponse.json(
+          { success: false, message: '기존 센터가 누락됐거나 비어 있는 노선이 있어 병합할 수 없습니다.' },
+          { status: 400 },
+        );
+      }
       const merged = mergeData(base, update, manual, current);
       const timestamp = kstTimestamp();
       const changeLogEntry = buildChangeLogEntry(

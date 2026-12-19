@@ -163,6 +163,16 @@ export function storedMapPoint(url: string | undefined) {
   return latitude === null || longitude === null ? null : { latitude, longitude };
 }
 
+type Point = { latitude: number; longitude: number };
+
+export function distanceKm(a: Point, b: Point) {
+  const rad = Math.PI / 180;
+  const value = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
+    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad)
+    * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
 export function getSpeedInfo(previous: ReviewStop, stop: ReviewStop) {
   const first = parseTime(previous.Time);
   const second = parseTime(stop.Time);
@@ -173,11 +183,7 @@ export function getSpeedInfo(previous: ReviewStop, stop: ReviewStop) {
   const a = getStopCoordinates(previous.Latitude, previous.Longitude);
   const b = getStopCoordinates(stop.Latitude, stop.Longitude);
   if (!a || !b) return null;
-  const rad = Math.PI / 180;
-  const value = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
-    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad)
-    * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
-  const dist = 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+  const dist = distanceKm(a, b);
   return { timeDiff, dist, speed: timeDiff === 0 ? 999 : (dist / timeDiff) * 60 };
 }
 
