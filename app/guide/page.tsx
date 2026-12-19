@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import GuideAd from '@/components/GuideAd';
+import { AlertSurvey } from '@/components/CommuteOffers';
 import styles from './guide.module.css';
 
 export const metadata: Metadata = {
@@ -34,7 +36,7 @@ export default function GuidePage() {
 
         <section id="guide-route">
           <h2>2. 근무조·노선 선택</h2>
-          <p>출근일의 근무조를 고르면 해당 조의 노선이 표시됩니다. 여러 노선의 위치를 비교하려면 <Link href="/">지도 화면</Link>의 비교 기능을 이용하세요.</p>
+          <p>출근일의 근무조를 고르면 해당 조의 노선이 표시됩니다. <Link href="/">지도 화면</Link>에서 노선을 2~5개 담고 ‘선택한 노선 비교하기’를 누르세요. 별도 조건이나 시간 제한 없이 무료로 비교할 수 있습니다.</p>
           <p>노선명을 모르면 <Link href="/stops">정류장 안내</Link>에서 센터를 선택하고 ‘이 센터 전체에서 찾기’를 누르세요. 역 이름이나 주소로 검색한 뒤 해당 근무조의 시간표를 열 수 있습니다.</p>
           <p>자주 타는 노선은 ‘노선 저장’을 누르면 이 브라우저에서 다시 열 수 있습니다. 다른 사람에게는 ‘링크 복사’로 시간표를 공유하세요.</p>
           <p>선택창이 비어 있으면 센터를 먼저 선택했는지 확인하세요. 센터 정보를 처음 불러올 때는 잠시 시간이 걸릴 수 있습니다.</p>
@@ -57,11 +59,13 @@ export default function GuidePage() {
           <p>실제 운행은 소속 센터의 최신 공식 공지를 기준으로 확인하세요. 주소·시간·노선이 다르면 변경 내용과 확인 날짜를 <Link href="/contact">문의 및 데이터 제보</Link>로 보내 주세요.</p>
         </section>
       </div>
+      <AlertSurvey />
       <div className="content-links">
         <Link href="/">지도로 돌아가기</Link>
         <Link href="/faq">자주 묻는 질문 보기</Link>
         <Link href="/privacy">개인정보처리방침</Link>
       </div>
+      <GuideAd />
     </main>
   );
 }

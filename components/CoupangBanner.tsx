@@ -1,59 +1,107 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { kstDay, rankOffers, type Offer, type ProductId } from '@/utils/insights';
+import { useSiteInsights } from './SiteInsights';
+import ShuttleIcon from './ShuttleIcon';
+import styles from './CoupangBanner.module.css';
 
-// 쿠팡 파트너스 링크 목록 (여기에 링크를 자유롭게 추가하시면 랜덤으로 롤링됩니다!)
-const COUPANG_LINKS = [
-  'https://link.coupang.com/a/emtytil65c', // 간식 링크
-  'https://link.coupang.com/a/dSL5YVNH64',
-];
+const icons: Record<ProductId, string> = {
+  snack: '🍙',
+  battery: '🔋',
+  socks: '🧦',
+  winter: '🧤',
+  summer: '🧊',
+  rest: '🌙',
+  extra: '🎁',
+};
 
-export default function CoupangBanner() {
-  const linkRef = useRef<HTMLAnchorElement>(null);
+function Recommendation({ item, preview }: { item: Offer; preview: boolean }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const { track, stats } = useSiteInsights();
 
   useEffect(() => {
-    const link = linkRef.current;
-    if (!link) return;
-    const randomIndex = Math.floor(Math.random() * COUPANG_LINKS.length);
-    link.href = COUPANG_LINKS[randomIndex];
-  }, []);
+    const element = link.current;
+    if (!element || preview || !stats || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
+          track('impression', item.id);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.5 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [item.id, preview, stats, track]);
 
+  const body = (
+    <>
+      <span className={styles.icon} aria-hidden="true">
+        {icons[item.id]}
+      </span>
+      <span>
+        <strong>{item.title}</strong>
+        <small>{item.description}</small>
+      </span>
+      <ShuttleIcon name="out" />
+    </>
+  );
+  if (preview) return <div className={styles.item}>{body}</div>;
   return (
-    <section className="mb-12 animate-in fade-in slide-in-from-bottom duration-1000 delay-300">
-      <div className="premium-card bg-gradient-to-r from-amber-500/[0.07] via-orange-500/[0.04] to-transparent border-amber-200/30 p-5 md:p-6 flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden group">
-        <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-amber-500 to-orange-500"></div>
-        
-        <div className="flex items-center gap-4 shrink-1">
-          <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-2xl shadow-sm border border-amber-100/50 shrink-0 group-hover:scale-110 group-hover:rotate-6 transition-all duration-500">
-            🍿
-          </div>
-          <div className="space-y-1">
-            <h4 className="text-amber-800 font-black text-[10px] uppercase tracking-[0.2em] flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
-              광고·제휴 안내 · 근무 중 간식 준비
-            </h4>
-            <p className="text-slate-800 text-sm font-bold leading-snug break-keep">
-              근무 중 필요한 <span className="bg-amber-100/80 text-amber-950 px-1.5 py-0.5 rounded font-black">간식이나 음료</span>를 미리 준비해 보세요. 아래 버튼을 누르면 쿠팡 제휴 페이지가 새 창에서 열립니다.
-            </p>
-            <p className="text-[10px] text-slate-400 font-bold mt-1">
-              광고 고지: 이 링크는 쿠팡 파트너스 활동의 일환이며, 구매 시 운영자에게 일정액의 수수료가 제공될 수 있습니다.
-            </p>
-          </div>
-        </div>
-        
-        <a
-          ref={linkRef}
-          href={COUPANG_LINKS[0]}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-black rounded-xl transition-all shadow-md shadow-orange-100/50 hover:shadow-lg hover:-translate-y-0.5 flex items-center gap-1.5 shrink-0 group/btn"
-        >
-          쿠팡에서 간식 보기
-          <svg className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+    <a
+      className={styles.item}
+      href={item.url}
+      target="_blank"
+      rel="sponsored noopener noreferrer"
+      ref={link}
+      onClick={() => track('click', item.id)}
+    >
+      {body}
+      <span className="sr-only">쿠팡에서 보기 (새 창)</span>
+    </a>
+  );
+}
+
+export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift: string; preview?: boolean }) {
+  const ranked = rankOffers(offers, shift, Number(kstDay().slice(5, 7)));
+  if (!ranked.length) return null;
+  return (
+    <section className={styles.bag} aria-label="오늘의 출근 가방">
+      <div className={styles.heading}>
+        <span className={styles.art} aria-hidden="true">
+          <svg width="56" height="58" viewBox="0 0 56 58" fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M22 13V9a6 6 0 0 1 12 0v4" stroke="#126c60" strokeWidth="4" />
+            <rect x="3" y="30" width="50" height="20" rx="6" fill="#108271" />
+            <path
+              d="M8 30a20 20 0 0 1 40 0v17q0 7-7 7H15q-7 0-7-7Z"
+              fill="#4BC7A5"
+              stroke="#187b6a"
+              strokeWidth="2"
+            />
+            <path d="M13 28a15 15 0 0 1 30 0" stroke="#a3f4d7" strokeWidth="3" />
+            <rect x="14" y="33" width="28" height="16" rx="5" fill="#eafff3" stroke="#107865" strokeWidth="2" />
+            <path d="M16 39h24M35 39v4" stroke="#107865" strokeWidth="2" />
+            <path d="M23 24l5-5 5 5-5 5z" fill="#ffb172" stroke="#fff2c2" strokeWidth="1.6" />
           </svg>
-        </a>
+        </span>
+        <div>
+          <div className={styles.label}>광고 · 쿠팡 파트너스</div>
+          <h2>오늘의 출근 가방</h2>
+          <p>이 글은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+        </div>
+      </div>
+      <div className={styles.list}>
+        {ranked.map((item) => (
+          <Recommendation key={item.id} item={item} preview={preview} />
+        ))}
       </div>
     </section>
   );
+}
+
+export default function CoupangBanner({ shift }: { shift: string }) {
+  const { offers } = useSiteInsights();
+  return <Bag offers={offers} shift={shift} />;
 }

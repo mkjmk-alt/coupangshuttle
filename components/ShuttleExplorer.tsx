@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, useEffect, useMemo } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { DataUpdatePill } from './DataFreshness';
@@ -16,6 +16,8 @@ import { getTimetableNotice } from '../utils/stopGuideData';
 import { passengerStops } from '../shared/passengerStops.mjs';
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
+import { AlertSurvey, LocalCoupon } from './CommuteOffers';
+import { useCenterView, useSiteInsights } from './SiteInsights';
 
 const ROUTE_NOTICE =
   '노선과 운행 시각은 참고용이며 변경될 수 있습니다. 탑승 전 소속 센터의 최신 공식 공지를 확인해 주세요.';
@@ -66,16 +68,6 @@ interface ShuttleData {
   [fcCode: string]: FCCard;
 }
 
-// Window 객체 타입 선언 (TypeScript 오류 방지)
-declare global {
-  interface Window {
-    ReactNativeWebView?: {
-      postMessage: (message: string) => void;
-    };
-    handleAdSuccess?: () => void;
-  }
-}
-
 interface CompareItem {
   fcCode: string;
   fcName: string;
@@ -105,9 +97,9 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
   // 비교 기능 관련 상태
   const [compareList, setCompareList] = useState<CompareItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
-  const [unlocked, setUnlocked] = useState(false);
-  const [showAdModal, setShowAdModal] = useState(false);
-  const [unlockedTimeLeft, setUnlockedTimeLeft] = useState<string>('');
+  const { stats, track } = useSiteInsights();
+  const comparePending = useRef(false);
+  useCenterView(!centerLoading && !centerLoadError ? selectedFC : '');
 
   useEffect(() => {
     let cancelled = false;
@@ -150,114 +142,6 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
     return () => controller.abort();
   }, [pendingCenter, dataVersion, centerLoadError]);
-
-  // 잠금 해제 상태 복구 및 주기적 기한 체크
-  useEffect(() => {
-    const checkUnlockStatus = () => {
-      let expiry;
-      try {
-        expiry = localStorage.getItem('compare_unlocked_until');
-      } catch {
-        return;
-      }
-      if (expiry) {
-        const timeDiff = Number(expiry) - Date.now();
-        if (timeDiff > 0) {
-          setUnlocked(true);
-          
-          // 남은 시간 포맷팅 (시간:분)
-          const hours = Math.floor(timeDiff / (1000 * 60 * 60));
-          const minutes = Math.floor((timeDiff % (1000 * 60 * 60)) / (1000 * 60));
-          if (hours > 0) {
-            setUnlockedTimeLeft(`${hours}시간 ${minutes}분 남음`);
-          } else {
-            setUnlockedTimeLeft(`${minutes}분 남음`);
-          }
-        } else {
-          setUnlocked(false);
-          setCompareMode(false);
-          localStorage.removeItem('compare_unlocked_until');
-          setUnlockedTimeLeft('');
-        }
-      } else {
-        setUnlocked(false);
-        setUnlockedTimeLeft('');
-      }
-    };
-
-    checkUnlockStatus();
-    const interval = setInterval(checkUnlockStatus, 30000); // 30초마다 체크
-    return () => clearInterval(interval);
-  }, []);
-
-  const unlockFeature = useCallback(() => {
-    const expireTime = Date.now() + 60 * 60 * 1000;
-    try {
-      localStorage.setItem('compare_unlocked_until', String(expireTime));
-    } catch {
-      setShowAdModal(false);
-      alert('비교 기능을 사용하려면 브라우저의 사이트 데이터 저장을 허용해 주세요.');
-      return;
-    }
-    setUnlocked(true);
-    setShowAdModal(false);
-    setUnlockedTimeLeft('60분 남음');
-    alert('노선 비교 기능을 1시간 동안 이용할 수 있습니다.');
-  }, []);
-
-  // 앱(React Native) 및 웹 통합 광고 완료 수신 리스너 등록
-  useEffect(() => {
-    const handleAdCompletion = () => {
-      console.log('AdMob/Mission: Success event triggered.');
-      unlockFeature();
-    };
-
-    // 웹 메시지 이벤트 리스너 (React Native의 postMessage 수신용)
-    const handleWebViewMessage = (event: Event) => {
-      if (!(event instanceof MessageEvent) || typeof event.data !== 'string') return;
-      try {
-        const messageData = JSON.parse(event.data);
-        if (messageData.type === 'AD_REWARD_SUCCESS') {
-          handleAdCompletion();
-        }
-      } catch {
-        // 일반 메시지는 패스
-      }
-    };
-
-    // 전역 브릿지 함수 등록 (호환성 보장)
-    window.handleAdSuccess = handleAdCompletion;
-    window.addEventListener('message', handleWebViewMessage);
-    document.addEventListener('message', handleWebViewMessage); // 안드로이드 호환용
-
-    return () => {
-      window.removeEventListener('message', handleWebViewMessage);
-      document.removeEventListener('message', handleWebViewMessage);
-      delete window.handleAdSuccess;
-    };
-  }, [unlockFeature]);
-
-  // 1단계 미션: 쿠팡 간식 쇼핑 클릭 미션 완료 처리
-  const handleCoupangMissionClick = () => {
-    // 쿠팡 파트너스 간식 링크 새창으로 열기
-    window.open('https://link.coupang.com/a/emtytil65c', '_blank');
-    
-    // 미션 수행이 확인되면 즉시 해제 (간단한 클릭 보상)
-    setTimeout(() => {
-      unlockFeature();
-    }, 1000);
-  };
-
-  // 앱 광고 요청 트리거
-  const handleAppAdRequest = () => {
-    if (typeof window !== 'undefined' && window.ReactNativeWebView) {
-      // 앱에 광고 보여주기 요청 전송
-      window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SHOW_REWARD_AD' }));
-    } else {
-      // 앱이 아니면 쿠팡 미션 강제 수행
-      handleCoupangMissionClick();
-    }
-  };
 
   const fcList = useMemo(() => {
     if (!data) return [];
@@ -325,6 +209,10 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       return;
     }
 
+    if (!compareList.length) {
+      comparePending.current = stats;
+      track('start');
+    }
     setCompareList([
       ...compareList,
       {
@@ -346,18 +234,9 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     }
   };
 
-  // 비교하기 모드 작동 제어 (광고 게이트 체크)
   const handleStartComparison = () => {
-    if (compareList.length < 2) {
-      alert('비교하려면 노선을 2개 이상 추가해 주세요.');
-      return;
-    }
-
-    if (unlocked) {
-      setCompareMode(true);
-    } else {
-      setShowAdModal(true);
-    }
+    if (compareList.length < 2) return;
+    setCompareMode(true);
   };
 
   const stopsForResults = useMemo(() => {
@@ -437,6 +316,14 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     };
   }), [stopsForResults, compareMode, compareList]);
 
+  useEffect(() => {
+    if (!stats || !compareList.length) comparePending.current = false;
+    if (compareMode && timetable.length && comparePending.current) {
+      comparePending.current = false;
+      void track('compare');
+    }
+  }, [stats, compareMode, compareList.length, timetable.length, track]);
+
   const notice = getTimetableNotice(timetable);
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
     const coordinates = stop.coordinates;
@@ -506,6 +393,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             placeholder="센터 선택" searchLabel="센터명 또는 코드 검색"
             options={selectedFC ? [...fcList, { value: '', label: '센터 선택 해제' }] : fcList}
             onChange={code => {
+              setCompareMode(false);
               setSelectedFC(code);
               setFailedCenter('');
               setSelectedShift(null);
@@ -516,6 +404,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             options={selectedFC ? [...shiftList.map(shift => ({ value: shift, label: shift })),
               { value: '', label: '모든 근무조' }] : []}
             onChange={shift => {
+              setCompareMode(false);
               setSelectedShift(shift);
               setSelectedRoute('');
             }} />
@@ -524,7 +413,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             searchLabel={routeList.length > 7 ? '노선명 검색' : undefined}
             disabled={!routeList.length || centerLoading || Boolean(centerLoadError)}
             options={routeList.map(route => ({ value: route, label: route }))}
-            onChange={setSelectedRoute} />
+            onChange={route => { setCompareMode(false); setSelectedRoute(route); }} />
         </div>
         <button className="route-submit" type="submit" tabIndex={0} disabled={centerLoading || Boolean(centerLoadError)}>
           <ShuttleIcon name="search" />노선 찾기
@@ -552,7 +441,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
         </div>
         <RouteShortcuts
           centers={data}
-          onCompare={!compareMode && selectedFC && selectedRoute ? handleAddToCompare : undefined}
+          onCompare={!compareMode && !centerLoading && !centerLoadError && selectedFC && selectedRoute ? handleAddToCompare : undefined}
           current={!compareMode && !centerLoading && !centerLoadError && selectedShift && selectedRoute
             ? { center: selectedFC, shift: selectedShift, route: selectedRoute } : undefined}
           onSelect={({ center, shift, route }) => {
@@ -565,72 +454,31 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
         />
       </div>
 
-      {/* 비교함 리스트 패널 */}
       {compareList.length > 0 && (
-        <section className="premium-card p-5 sm:p-8 bg-gradient-to-br from-indigo-50/20 to-purple-50/10 border-indigo-100/30 relative overflow-hidden">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">비교할 노선</span>
-                <span className="text-xs text-slate-400 font-bold">{compareList.length}개 선택 · 최대 5개</span>
-                {unlocked && (
-                  <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    🔓 비교 기능 이용 가능 ({unlockedTimeLeft})
-                  </span>
-                )}
-              </div>
-              <p className="text-slate-500 text-xs font-semibold">최대 5개 노선의 정류장과 운행 시각을 한 지도에서 비교할 수 있습니다.</p>
-            </div>
-            
-            <div className="flex flex-wrap gap-2">
-              {compareMode ? (
-                <button
-                  onClick={() => setCompareMode(false)}
-                  className="px-5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-black hover:bg-slate-800 transition-colors shadow-sm cursor-pointer"
-                >
-                  비교 종료
-                </button>
-              ) : (
-                <button
-                  onClick={handleStartComparison}
-                  className="px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl text-xs font-black hover:opacity-95 transition-opacity shadow-md shadow-indigo-100 cursor-pointer"
-                >
-                  선택한 노선 비교하기
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  setCompareList([]);
-                  setCompareMode(false);
-                }}
-                className="px-4 py-2.5 bg-white border border-slate-200 text-slate-500 rounded-xl text-xs font-black hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                비교함 비우기
-              </button>
-            </div>
+        <section className="route-comparison" aria-label="노선 비교함">
+          <div className="route-compare-heading">
+            <h2>비교할 노선 <span>{compareList.length} / 5</span></h2>
+            <button type="button" onClick={() => { setCompareList([]); setCompareMode(false); }}>비교함 비우기</button>
           </div>
-
-          <div className="flex flex-wrap gap-3 mt-6">
+          <ul>
             {compareList.map((item, idx) => (
-              <div 
-                key={`${item.fcCode}-${item.shift}-${item.route}`}
-                className="bg-white px-4 py-2.5 rounded-xl border border-slate-100 shadow-sm flex items-center gap-3 animate-in fade-in duration-300"
-              >
-                {/* 노선 고유 컬러 칩 */}
-                <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: getRouteColor(item.route, idx) }}></span>
-                <div className="text-left">
-                  <div className="text-xs font-bold text-slate-800 leading-none">{item.fcName}</div>
-                  <div className="text-[10px] font-semibold text-slate-400 mt-1">{item.shift} - {item.route}</div>
-                </div>
-                <button
-                  aria-label={`${item.fcName} ${item.shift} ${item.route} 비교함에서 삭제`}
-                  onClick={() => handleRemoveFromCompare(idx)}
-                  className="text-slate-300 hover:text-red-500 transition-colors font-bold text-xs ml-2 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
+              <li key={`${item.fcCode}-${item.shift}-${item.route}`}>
+                <i aria-hidden="true" style={{ backgroundColor: getRouteColor(item.route, idx) }} />
+                <div><strong>{formatCenterName(item.fcName, item.fcCode)}</strong>
+                  <span>{item.shift} · {item.route}</span></div>
+                <button type="button" aria-label={`${item.fcName} ${item.shift} ${item.route} 비교함에서 삭제`}
+                  onClick={() => handleRemoveFromCompare(idx)}>×</button>
+              </li>
             ))}
+          </ul>
+          <div className="route-compare-bottom">
+            <p role="status">{compareMode ? '선택한 노선의 정류장을 운행 시각순으로 표시합니다.'
+              : compareList.length < 2 ? '다른 노선을 하나 더 담으면 바로 비교할 수 있어요.'
+                : '최대 5개 노선의 정류장과 시간을 한 지도에서 무료로 비교하세요.'}</p>
+            <button type="button" disabled={compareList.length < 2}
+              onClick={compareMode ? () => setCompareMode(false) : handleStartComparison}>
+              <ShuttleIcon name="compare" />{compareMode ? '비교 종료' : '선택한 노선 비교하기'}
+            </button>
           </div>
         </section>
       )}
@@ -707,69 +555,11 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
           센터 공식 셔틀 안내 <ShuttleIcon name="out" />
         </a>}
       </div>
-      <CoupangBanner />
-
-      {/* Ad Gate / Premium Lock Modal */}
-      {showAdModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-md animate-in fade-in duration-300">
-          <div className="bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl border border-white overflow-hidden relative group/box">
-            {/* Top color bar */}
-            <div className="absolute top-0 left-0 w-full h-2.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500"></div>
-            
-            <div className="p-8 sm:p-10 text-center">
-              {/* Premium Lock Icon */}
-              <div className="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                <span className="text-4xl animate-pulse">🔒</span>
-              </div>
-              
-              <h3 className="font-black text-slate-900 text-2xl mb-4 tracking-tight leading-snug">
-                여러 노선 비교하기
-              </h3>
-              
-              <p className="text-slate-500 text-sm font-medium leading-relaxed break-keep mb-8">
-                광고를 시청하거나 제휴 링크를 열면 여러 노선을 비교하는 기능을 <strong>1시간 동안</strong> 이용할 수 있습니다.
-              </p>
-
-              <div className="space-y-3">
-                {/* 1. 앱 전용 보상형 광고 시청 버튼 */}
-                {typeof window !== 'undefined' && window.ReactNativeWebView ? (
-                  <button
-                    onClick={handleAppAdRequest}
-                    className="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-95 text-white text-sm font-black rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    📺 동영상 광고 보고 1시간 이용
-                  </button>
-                ) : (
-                  /* 2. 일반 웹 브라우저 접속 시 쿠팡 미션 버튼 */
-                  <button
-                    onClick={handleCoupangMissionClick}
-                    className="w-full py-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-sm font-black rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    🍿 제휴 링크 열고 1시간 이용
-                  </button>
-                )}
-
-                {/* 앱일지라도 쿠팡 미션 대체 선택지를 서브로 제공 */}
-                {typeof window !== 'undefined' && window.ReactNativeWebView && (
-                  <button
-                    onClick={handleCoupangMissionClick}
-                    className="w-full py-3.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold rounded-2xl transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    🚀 제휴 링크로 잠금 해제
-                  </button>
-                )}
-
-                <button
-                  onClick={() => setShowAdModal(false)}
-                  className="w-full py-3 text-slate-400 hover:text-slate-600 text-xs font-black transition-all cursor-pointer"
-                >
-                  닫기
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {!compareMode && selectedFC && stopsForResults.length > 0 && (
+        <LocalCoupon key={selectedFC} center={selectedFC} name={formatCenterName(data[selectedFC]?.center.name || selectedFC,selectedFC)} />
       )}
+      <CoupangBanner shift={compareMode ? compareList.map(item=>item.shift).join(' ') : selectedShift} />
+      {compareMode && <AlertSurvey />}
     </div>
   );
 }

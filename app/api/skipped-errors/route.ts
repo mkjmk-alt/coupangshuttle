@@ -1,3 +1,4 @@
+import { secretsMatch } from '@/utils/editorKey';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 import { NextResponse } from 'next/server';
 
@@ -48,19 +49,6 @@ interface SkippedErrorRow {
   stop_name: string;
   error_type: 'SPEED' | 'TIME' | 'DISTANCE';
   skipped_at: string;
-}
-
-function secretsMatch(provided: string, expected: string): boolean {
-  const encoder = new TextEncoder();
-  const providedBytes = encoder.encode(provided);
-  const expectedBytes = encoder.encode(expected);
-  if (providedBytes.length !== expectedBytes.length) return false;
-
-  let difference = 0;
-  for (let index = 0; index < expectedBytes.length; index += 1) {
-    difference |= providedBytes[index] ^ expectedBytes[index];
-  }
-  return difference === 0;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

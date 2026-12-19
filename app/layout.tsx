@@ -5,6 +5,7 @@ import CookieSettingsButton from '@/components/CookieSettingsButton';
 import PrivacyConsent from '@/components/PrivacyConsent';
 import SiteNavigation from '@/components/SiteNavigation';
 import { SavedRoutesButton } from '@/components/RouteShortcuts';
+import { PUBLISHER } from '@/utils/insights';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
     follow: true,
   },
   other: {
-    'google-adsense-account': 'ca-pub-7954802956462064',
+    'google-adsense-account': PUBLISHER,
   },
 };
 
@@ -55,7 +56,7 @@ export default function RootLayout({
         </header>
 
         <div className="page-shell">
-          <div className="page-content">{children}</div>
+          <div className="page-content"><PrivacyConsent>{children}</PrivacyConsent></div>
 
           <footer className="site-footer">
             <div className="footer-grid">
@@ -104,7 +105,6 @@ export default function RootLayout({
           <SiteNavigation mobile />
         </nav>
 
-        <PrivacyConsent />
       </body>
     </html>
   );

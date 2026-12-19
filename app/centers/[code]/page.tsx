@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import GuideAd from '@/components/GuideAd';
 import { notFound } from 'next/navigation';
 import { CenterDataFreshness } from '@/components/DataFreshness';
 import CenterShiftRoutes from '@/components/CenterShiftRoutes';
@@ -75,6 +76,7 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
         <Link href="/updates">데이터 변경 이력</Link>
         <Link href="/operations">운영 및 데이터 정책</Link>
       </div>
+      <GuideAd />
     </main>
   );
 }

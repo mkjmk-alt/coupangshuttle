@@ -25,6 +25,11 @@ const processedInformation = [
     purpose: '카카오 지도, 정류장 핀 및 노선 시각화 제공',
   },
   {
+    category: '선택적 이용 통계',
+    information: '방문·재방문 구분, 화면 조회, 센터 코드, 비교 시작과 결과 조회, 품목별 제휴 노출·클릭, 광고 표시 상태, 센터별 쿠폰 열람과 선택 설문 응답 건수',
+    purpose: '이용 통계에 동의한 경우에만 사용 빈도와 추천 성과를 일별 건수로 집계',
+  },
+  {
     category: '광고',
     information: '광고 쿠키·식별자, IP 주소, 브라우저·기기 정보, 광고 조회·상호작용 기록',
     purpose: '이용자가 광고 쿠키에 동의한 경우에만 Google AdSense 로드, 광고 제공 및 성과 측정',
@@ -53,7 +58,7 @@ export default function PrivacyPolicy() {
     <main className={`policy-page legal-page ${styles.legalPage}`}>
       <header>
         <h1>개인정보처리방침</h1>
-        <p>물류센터 셔틀맵(이하 &quot;서비스&quot;) · 시행일 <time dateTime="2026-07-25">2026년 7월 25일</time></p>
+        <p>물류센터 셔틀맵(이하 &quot;서비스&quot;) · 시행일 <time dateTime="2026-12-19">2026년 12월 19일</time></p>
         <nav aria-label="개인정보 바로가기" className={styles.quickLinks}>
           <a href="#privacy-information">처리하는 정보</a>
           <CookieSettingsButton />
@@ -102,20 +107,22 @@ export default function PrivacyPolicy() {
           </h2>
           <ul className="list-disc space-y-3 pl-5">
             <li>
-              <b>기능 저장값:</b> 노선 비교 기능의 일시 해제 만료 시각을 기기의 로컬 저장공간에
-              최대 1시간 동안 저장할 수 있습니다.
+              <b>이용 통계 및 노선 비교</b> 통계에 동의하면 마지막 페이지 조회 시각을 브라우저에 저장해
+              30분 단위의 방문과 최근 30일 내 재방문을 구분합니다. 서버로 시각이나 고유 방문자 ID를 보내지 않습니다.
+              통계를 거부하거나 제휴 링크를 열지 않아도 노선을 무료로 비교할 수 있습니다.
+              알림 설문에 참여하면 중복 응답을 줄이기 위해 기기에는 참여 여부만 저장합니다. 서버에서는 선택지별 건수를 합산합니다.
             </li>
             <li>
-              <b>저장한 노선:</b> 노선 저장을 누르면 센터 코드, 근무조, 노선명이 현재 브라우저에
+              <b>저장한 노선</b> 노선 저장을 누르면 센터 코드, 근무조, 노선명이 현재 브라우저에
               저장됩니다. 저장 목록에서 삭제하거나 브라우저의 사이트 데이터를 지우면 삭제됩니다.
             </li>
             <li>
-              <b>개인정보·광고 설정:</b> 선택한 광고 동의 상태를 기기의 로컬 저장공간에 저장합니다.
-              브라우저 데이터를 삭제하거나 화면 하단의 &quot;개인정보·쿠키 설정&quot;에서 언제든지
+              <b>광고·통계 설정</b> 광고 쿠키와 이용 통계에 각각 동의했는지 브라우저에 저장합니다.
+              브라우저 데이터를 삭제하거나 화면 하단의 &quot;광고·통계 설정&quot;에서 언제든지
               변경할 수 있습니다.
             </li>
             <li>
-              <b>광고 쿠키:</b> 동의 전에는 Google AdSense 스크립트를 불러오지 않습니다. 동의 후
+              <b>광고 쿠키</b> 동의 전에는 Google AdSense 스크립트를 불러오지 않습니다. 동의 후
               Google이 쿠키 또는 유사 기술을 이용할 수 있으며, 거부해도 셔틀 노선 검색과 지도 열람은
               계속 이용할 수 있습니다.
             </li>
@@ -136,7 +143,8 @@ export default function PrivacyPolicy() {
               <p className="mt-2 text-slate-600">
                 IP 주소, 요청 헤더, 접속·보안 로그가 접속 시 자동 전송될 수 있습니다. 운영자는
                 Cloudflare가 자동 처리한 로그를 별도 회원정보로 결합하지 않습니다. 셔틀 자료 검토에 쓰는
-                센터·노선·정류장 식별정보, 오류 유형과 검토 시각은 D1에 저장합니다. 그 밖의 자동 처리 정보의
+                센터·노선·정류장 식별정보, 오류 유형과 검토 시각을 D1에 저장합니다.
+                이용 통계에 동의한 경우 D1에 날짜·항목별 건수도 저장합니다. 통계에 IP 주소, 방문자 ID, 정류장명, 검색어나 URL을 기록하지 않습니다. 그 밖의 자동 처리 정보의
                 보유 및 삭제는 서비스 설정과 Cloudflare 정책에 따릅니다.
               </p>
               <a
@@ -163,6 +171,13 @@ export default function PrivacyPolicy() {
               >
                 Google 개인정보처리방침
               </a>
+            </div>
+            <div className="rounded-xl border border-slate-200 p-5">
+              <p className="font-bold">쿠팡 · 제휴 상품</p>
+              <p className="mt-2 text-slate-600">
+                출근 준비물 링크를 누르면 쿠팡으로 이동합니다. 쿠팡은 자체 정책에 따라 제휴 경로와 구매 실적을 처리하며,
+                운영자는 적립 대상 구매에 따른 수수료를 받습니다. 사이트에서 구매자 정보는 수집하지 않습니다.
+              </p>
             </div>
             <div className="rounded-xl border border-slate-200 p-5">
               <p className="font-bold">Kakao Corp. · 지도 API 및 외부 문의 채널</p>
@@ -207,6 +222,10 @@ export default function PrivacyPolicy() {
               있습니다.
             </li>
             <li>
+              통계 동의를 철회하면 기기의 마지막 조회 시각과 설문 참여 표시를 지우고 추가 집계를 중단합니다. 이미 합산한 일별 건수는
+              개별 이용자와 연결되지 않으며 서비스 운영 기간 동안 보관합니다.
+            </li>
+            <li>
               이용자는 브라우저 설정에서 기기에 저장된 사이트 데이터를 직접 삭제할 수 있습니다.
             </li>
             <li>
@@ -245,7 +264,7 @@ export default function PrivacyPolicy() {
               수 있습니다.
             </li>
             <li>
-              광고 동의는 화면 하단의 &quot;개인정보·쿠키 설정&quot;에서 즉시 변경할 수 있습니다.
+              광고와 통계 동의는 화면 하단의 &quot;광고·통계 설정&quot;에서 즉시 변경할 수 있습니다.
               브라우저 설정에서도 쿠키와 사이트 데이터를 삭제하거나 차단할 수 있습니다.
             </li>
             <li>
@@ -323,7 +342,7 @@ export default function PrivacyPolicy() {
 
         <div className="border-t border-slate-200 pt-8">
           <p className="font-bold text-slate-900">부칙</p>
-          <p className="mt-2 text-sm text-slate-500">공고일 및 시행일: 2026년 7월 25일</p>
+          <p className="mt-2 text-sm text-slate-500">공고일 및 시행일: 2026년 12월 19일</p>
         </div>
 
         <div className="flex flex-wrap gap-6 border-t border-slate-100 pt-8">

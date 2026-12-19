@@ -3,6 +3,7 @@
 import './route-flow.css';
 import Link from 'next/link';
 import RouteShortcuts, { type RouteChoice } from './RouteShortcuts';
+import { useCenterView } from './SiteInsights';
 import { getStopMapLinks, parseTime } from '@/utils/dataSummary';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
@@ -56,6 +57,7 @@ export default function StopGuide() {
   const usesCenterFiles = initialData?.usesCenterFiles ?? false;
   const dataVersion = initialData?.version ?? '';
   const selectedCenter = usesCenterFiles ? loadedCenters[selectedFC] : data?.[selectedFC];
+  useCenterView(selectedCenter ? selectedFC : '');
   const centerLoadError = selectedFC && selectedFC === failedCenter ? CENTER_LOAD_ERROR : '';
   const centerLoading = Boolean(selectedFC && usesCenterFiles && !selectedCenter && !centerLoadError);
   const showResults = !centerLoading && !centerLoadError;

@@ -353,6 +353,26 @@
 }
 .route-submit:hover { background: var(--primary-dark); }
 .route-submit:disabled { opacity: .65; }
+.route-comparison { display: grid; gap: 16px; padding: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; }
+.route-compare-heading, .route-compare-bottom, .route-comparison ul { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.route-compare-heading h2 { font-size: 19px; font-weight: 750; }
+.route-compare-heading h2 span { margin-left: 5px; color: var(--primary-dark); font-size: 15px; }
+.route-compare-heading button, .route-compare-bottom p { color: var(--muted); font-size: 14px; }
+.route-compare-heading button { min-height: 36px; font-weight: 650; }
+.route-comparison ul { justify-content: flex-start; gap: 8px; }
+.route-comparison li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 2px 8px 14px; border-radius: 13px; background: var(--paper); font-size: 15px; overflow-wrap: anywhere; }
+.route-comparison li i { width: 10px; height: 10px; flex: none; border-radius: 50%; }
+.route-comparison li span { display: block; color: var(--muted); font-size: 14px; }
+.route-comparison li button { width: 44px; height: 44px; flex: none; font-size: 22px; color: var(--muted); }
+.route-compare-bottom button { display: flex; gap: 8px; align-items: center; justify-content: center; min-height: 46px; color: white; background: var(--primary); padding: 8px 16px; border-radius: 12px; font-size: 15px; font-weight: 700; }
+.route-compare-bottom button:disabled { background: var(--soft-line); color: var(--muted); }
+.route-comparison, .route-comparison button { scroll-margin-block: 100px calc(94px + env(safe-area-inset-bottom)); }
+.route-comparison li > div { min-width: 0; }
+@media (max-width: 700px) {
+  .route-comparison { padding: 14px; gap: 12px; }
+  .route-comparison li, .route-compare-bottom button { width: 100%; }
+  .route-comparison li button { margin-left: auto; }
+}
 .route-results-bar, .route-results-bar > div:first-child, .shift-tag, .route-shortcuts button, .route-source a, .route-map-empty {
   display: flex;
   align-items: center;

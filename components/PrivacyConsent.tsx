@@ -1,89 +1,120 @@
 'use client';
 
-import Script from 'next/script';
 import Link from 'next/link';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import SiteInsights, { LAST_VIEW, SURVEY_ANSWERED } from './SiteInsights';
 
-type ConsentChoice = 'accepted' | 'rejected';
-
+type Choice = 'accepted' | 'rejected' | 'stats' | 'all';
 const STORAGE_KEY = 'csm_ad_consent_v1';
-const ADSENSE_CLIENT = 'ca-pub-7954802956462064';
-
-const noSubscription = () => () => {};
 const serverChoice = () => undefined;
+const hasAds = (choice?: Choice | null) => choice === 'accepted' || choice === 'all';
+const hasStats = (choice?: Choice | null) => choice === 'stats' || choice === 'all';
 
-function readStoredChoice(): ConsentChoice | null {
+function readStoredChoice(): Choice | null {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === 'accepted' || stored === 'rejected' ? stored : null;
+    const value = localStorage.getItem(STORAGE_KEY);
+    return value === 'accepted' || value === 'rejected' || value === 'stats' || value === 'all' ? value : null;
   } catch {
     return null;
   }
 }
 
-export default function PrivacyConsent() {
-  const storedChoice = useSyncExternalStore(noSubscription, readStoredChoice, serverChoice);
-  const [choiceThisPage, setChoiceThisPage] = useState<ConsentChoice | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const ready = storedChoice !== undefined;
-  const choice = choiceThisPage ?? storedChoice;
-
-  useEffect(() => {
-    const openConsentPanel = () => setPanelOpen(true);
-    window.addEventListener('csm:open-consent', openConsentPanel);
-    return () => window.removeEventListener('csm:open-consent', openConsentPanel);
-  }, []);
-
-  const saveChoice = (nextChoice: ConsentChoice) => {
-    const adsWereLoaded = choice === 'accepted';
-
-    try {
-      window.localStorage.setItem(STORAGE_KEY, nextChoice);
-    } catch {
-      // 저장이 차단된 브라우저에서도 현재 페이지의 선택은 적용합니다.
-    }
-
-    setChoiceThisPage(nextChoice);
-    setPanelOpen(false);
-
-    // 이미 로드된 광고 스크립트는 페이지에서 제거할 수 없으므로 철회 시 새로고침합니다.
-    if (adsWereLoaded && nextChoice === 'rejected') {
+function subscribe(notify: () => void) {
+  const changed = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== STORAGE_KEY) return;
+    if (!hasAds(readStoredChoice()) && document.querySelector('script[data-shuttle-ad]')) {
       window.location.reload();
-    }
+    } else notify();
   };
+  window.addEventListener('storage', changed);
+  window.addEventListener('shuttle:preferences', notify);
+  return () => {
+    window.removeEventListener('storage', changed);
+    window.removeEventListener('shuttle:preferences', notify);
+  };
+}
 
+function Preferences({ choice, save }: { choice: Choice | null; save: (choice: Choice) => void }) {
+  const [ads, setAds] = useState(hasAds(choice));
+  const [stats, setStats] = useState(hasStats(choice));
   return (
-    <>
-      {ready && choice === 'accepted' && (
-        <Script
-          id="google-adsense-after-consent"
-          async
-          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
-          crossOrigin="anonymous"
-          strategy="afterInteractive"
-        />
-      )}
-
-      {ready && (panelOpen || choice === null) && (
-        <div
-          className="consent-panel"
-          role="dialog"
-          aria-labelledby="privacy-consent-title"
-        >
-          <div className="consent-body">
-            <div>
-              <strong id="privacy-consent-title">선택적 광고 쿠키</strong>
-              <p>동의하면 Google AdSense가 광고 제공과 성과 측정에 쿠키와 기기 정보를 사용합니다. 거부해도 셔틀 조회를 이용할 수 있습니다.{' '}
-                <Link href="/privacy" aria-label="개인정보처리방침 자세히 보기">자세히 보기</Link>
-              </p>
-            </div>
-            <div className="consent-actions">
-              <button type="button" onClick={() => saveChoice('rejected')}>거부하고 계속</button>
-              <button type="button" onClick={() => saveChoice('accepted')}>광고 쿠키 동의</button>
-            </div>
+    <div className="consent-panel" role="dialog" aria-labelledby="privacy-consent-title">
+      <div className="consent-body">
+        <div>
+          <strong id="privacy-consent-title">광고와 이용 통계 설정</strong>
+          <p>
+            둘 다 거부해도 노선 조회와 비교는 무료입니다. <Link href="/privacy">자세히 보기</Link>
+          </p>
+          <div className="consent-choices">
+            <label>
+              <input type="checkbox" checked={stats} onChange={(event) => setStats(event.target.checked)} />
+              방문·센터 조회·제휴·설문 통계
+            </label>
+            <label>
+              <input type="checkbox" checked={ads} onChange={(event) => setAds(event.target.checked)} />
+              Google 광고 쿠키
+            </label>
           </div>
         </div>
+        <div className="consent-actions">
+          <button type="button" onClick={() => save('rejected')}>
+            거부하고 계속
+          </button>
+          <button
+            type="button"
+            disabled={!stats && !ads}
+            onClick={() => save(stats ? (ads ? 'all' : 'stats') : 'accepted')}
+          >
+            선택 동의
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function PrivacyConsent({ children }: { children: ReactNode }) {
+  const stored = useSyncExternalStore(subscribe, readStoredChoice, serverChoice);
+  const [memory, setMemory] = useState<Choice | null>(null);
+  const [open, setOpen] = useState(false);
+  const path = usePathname();
+  const choice = memory ?? stored;
+  const admin = path === '/editor' || path.startsWith('/editor/');
+
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener('csm:open-consent', show);
+    return () => window.removeEventListener('csm:open-consent', show);
+  }, []);
+
+  function save(next: Choice) {
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+      setMemory(null);
+      window.dispatchEvent(new Event('shuttle:preferences'));
+    } catch {
+      setMemory(next);
+    }
+    try {
+      if (!hasStats(next)) {
+        localStorage.removeItem(LAST_VIEW);
+        localStorage.removeItem(SURVEY_ANSWERED);
+      }
+    } catch {
+      /* Browser storage unavailable. */
+    }
+    setOpen(false);
+    if (hasAds(choice) && !hasAds(next) && document.querySelector('script[data-shuttle-ad]'))
+      window.location.reload();
+  }
+
+  return (
+    <SiteInsights stats={!admin && hasStats(choice)} ads={!admin && hasAds(choice)}>
+      {children}
+      {choice !== undefined && (open || (!admin && choice === null)) && (
+        <Preferences key={choice ?? 'new'} choice={choice} save={save} />
       )}
-    </>
+    </SiteInsights>
   );
 }
