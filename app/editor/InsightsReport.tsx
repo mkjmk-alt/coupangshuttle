@@ -304,7 +304,7 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
                 const { impressions = 0, clicks = 0 } = s.offers[offer.id] ?? {};
                 return (
                   <tr key={offer.id}>
-                    <th scope="row">{products[offer.id]}</th>
+                    <th scope="row">{offer.title || products[offer.id]}</th>
                     <td>{number(impressions)}</td>
                     <td>{number(clicks)}</td>
                     <td>{percent(clicks, impressions)}</td>

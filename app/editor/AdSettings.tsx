@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Bag } from '@/components/CoupangBanner';
+import { useOfferFilter } from '@/components/OfferFilter';
 import { approvals, products, PUBLISHER, summarize, type Report, type Settings } from '@/utils/insights';
 import styles from './insights.module.css';
 import { SponsorSettings, SurveySettings } from './PilotSettings';
@@ -9,6 +10,7 @@ type Change = (patch: Partial<Settings>) => void;
 
 function ProductSettings({ settings, change }: { settings: Settings; change: Change }) {
   const [shift, setShift] = useState('주간조');
+  const filter = useOfferFilter(settings.offers, '관리 상품');
   return (
     <>
       <div className={styles.card}>
@@ -48,6 +50,7 @@ function ProductSettings({ settings, change }: { settings: Settings; change: Cha
           쿠팡 파트너스에서 발급한 짧은 링크를 품목별로 붙여 넣으세요. 꺼 둔 품목의 설정은 유지됩니다. 자유 품목에
           보관한 기존 링크는 연결되는 상품을 확인한 뒤 켜세요.
         </p>
+        {filter.controls}
         <div className={styles.products}>
           {settings.offers.map((offer) => {
             const update = (patch: Partial<typeof offer>) =>
@@ -56,7 +59,12 @@ function ProductSettings({ settings, change }: { settings: Settings; change: Cha
               });
             const tag = products[offer.id];
             return (
-              <div key={offer.id} className={styles.product}>
+              <div
+                key={offer.id}
+                className={styles.product}
+                hidden={!filter.filtered.includes(offer)}
+                onInvalidCapture={() => filter.clear()}
+              >
                 <label className={styles.toggle}>
                   <input
                     type="checkbox"

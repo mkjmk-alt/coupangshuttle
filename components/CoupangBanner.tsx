@@ -1,31 +1,23 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { kstDay, rankOffers, type Offer, type ProductId } from '@/utils/insights';
+import { useEffect, useRef, useState } from 'react';
+import { kstDay, rankOffers, productInfo, type Offer } from '@/utils/insights';
+import { useOfferFilter } from './OfferFilter';
 import { useSiteInsights } from './SiteInsights';
 import ShuttleIcon from './ShuttleIcon';
 import styles from './CoupangBanner.module.css';
 
-const icons: Record<ProductId, string> = {
-  snack: '🍙',
-  battery: '🔋',
-  socks: '🧦',
-  winter: '🧤',
-  summer: '🧊',
-  rest: '🌙',
-  extra: '🎁',
-};
-
-function Recommendation({ item, preview }: { item: Offer; preview: boolean }) {
+function Recommendation({ item, preview, seen }: { item: Offer; preview: boolean; seen: Set<string> }) {
   const link = useRef<HTMLAnchorElement>(null);
   const { track, stats } = useSiteInsights();
 
   useEffect(() => {
     const element = link.current;
-    if (!element || preview || !stats || !('IntersectionObserver' in window)) return;
+    if (!element || preview || !stats || seen.has(item.id) || !('IntersectionObserver' in window)) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
+          seen.add(item.id);
           track('impression', item.id);
           observer.disconnect();
         }
@@ -34,12 +26,12 @@ function Recommendation({ item, preview }: { item: Offer; preview: boolean }) {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [item.id, preview, stats, track]);
+  }, [item.id, preview, stats, track, seen]);
 
   const body = (
     <>
       <span className={styles.icon} aria-hidden="true">
-        {icons[item.id]}
+        {productInfo[item.id].icon}
       </span>
       <span>
         <strong>{item.title}</strong>
@@ -66,6 +58,17 @@ function Recommendation({ item, preview }: { item: Offer; preview: boolean }) {
 
 export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift: string; preview?: boolean }) {
   const ranked = rankOffers(offers, shift, Number(kstDay().slice(5, 7)));
+  const [expanded, setExpanded] = useState(false);
+  const [seen] = useState(() => new Set<string>());
+  const filter = useOfferFilter(ranked, preview ? '상품 미리보기' : '출근 가방');
+  const showAll = expanded && ranked.length > 6;
+  const heading = useRef<HTMLButtonElement>(null);
+  function toggle() {
+    if (showAll) filter.clear();
+    setExpanded(!showAll);
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'center' });
+  }
   if (!ranked.length) return null;
   return (
     <section className={styles.bag} aria-label="오늘의 출근 가방">
@@ -92,11 +95,23 @@ export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift
           <p>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
         </div>
       </div>
+      {ranked.length > 6 && (
+        <button ref={heading} className={styles.more} type="button" aria-expanded={showAll} onClick={toggle}>
+          {showAll ? '추천 6개만 보기' : '상품 ' + ranked.length + '개 전체 보기'}
+          <span aria-hidden="true">{showAll ? '⌃' : '⌄'}</span>
+        </button>
+      )}
+      {showAll && filter.controls}
       <div className={styles.list}>
-        {ranked.map((item) => (
-          <Recommendation key={item.id} item={item} preview={preview} />
+        {(showAll ? filter.filtered : ranked.slice(0, 6)).map((item) => (
+          <Recommendation key={item.id} item={item} preview={preview} seen={seen} />
         ))}
       </div>
+      {showAll && filter.filtered.length > 6 && (
+        <button type="button" className={styles.more} onClick={toggle}>
+          상품 목록 접기
+        </button>
+      )}
     </section>
   );
 }

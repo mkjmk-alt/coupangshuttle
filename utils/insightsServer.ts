@@ -27,6 +27,10 @@ interface Database {
 }
 type Bindings = { INSIGHTS_DB?: Database; SKIP_DB?: Database };
 
+function defaultOffer(id: ProductId, description: string, url: string): Offer {
+  return { id, enabled: true, title: products[id], description, url };
+}
+
 const defaults: Settings = {
   enabled: true,
   approval: 'missing',
@@ -77,6 +81,50 @@ const defaults: Settings = {
       description: '셔틀에서 쉴 때 쓰는 4D 안대',
       url: 'https://link.coupang.com/a/jBMlz84SFU',
     },
+    defaultOffer('granola', '마켓오네이처 · 192g', 'https://link.coupang.com/a/jB2PuoS0Pc'),
+    defaultOffer('nuts', '하루견과 · 22g 20봉', 'https://link.coupang.com/a/jB2PMx956i'),
+    defaultOffer('soy', '베지밀B · 190ml 24개', 'https://link.coupang.com/a/jB2P8bVXXg'),
+    defaultOffer('jelly', '오리히로 · 120g 6개', 'https://link.coupang.com/a/jB2QrEJpRY'),
+    defaultOffer('protein', '크런치 한입쏙 · 420g 34개입', 'https://link.coupang.com/a/jB2QH9ayom'),
+    defaultOffer('rice', '구수한 누룽지 · 60g 6개', 'https://link.coupang.com/a/jB2Q4I586S'),
+    defaultOffer('choco', '한입 초콜릿 · 500g', 'https://link.coupang.com/a/jB2RmmfrO0'),
+    defaultOffer('gum', '알파 오리지날 리필 · 195g 2개', 'https://link.coupang.com/a/jB2RFoEvOS'),
+    defaultOffer('water', '500ml 20개', 'https://link.coupang.com/a/jB3bqk5bVc'),
+    defaultOffer('tea', '보리차 · 500ml 12개', 'https://link.coupang.com/a/jB2SLQauJ2'),
+    defaultOffer('sports', '물에 타는 분말 · 65.6g 10개', 'https://link.coupang.com/a/jB2S4MpemG'),
+    defaultOffer('bottle', '비스프리 · 500ml 4개', 'https://link.coupang.com/a/jB2TlTYX2i'),
+    defaultOffer('tumbler', '듀얼플로우 · 블랙 630ml', 'https://link.coupang.com/a/jB2TF402yy'),
+    defaultOffer('thermos', '트럼펫 · 클래식 네이비 500ml', 'https://link.coupang.com/a/jB2TZxFQuO'),
+    defaultOffer('coffee', '마일드 로스트 · 30개입', 'https://link.coupang.com/a/jB2UgSOwVh'),
+    defaultOffer('pillow', '멜로우 목베개와 휴대용 파우치', 'https://link.coupang.com/a/jB2UGvqOLA'),
+    defaultOffer('plug', '끈 없는 1100 기본형 · 10쌍', 'https://link.coupang.com/a/jB2UYoPOgu'),
+    defaultOffer('buds', '샤오미 블루투스 이어폰 · 핑크', 'https://link.coupang.com/a/jB2VgER9Ns'),
+    defaultOffer('cable', 'USB-C to C 60W · 1m 2개', 'https://link.coupang.com/a/jB2Vy3JO20'),
+    defaultOffer('pouch', '이어폰·케이블 정리용 · 블랙', 'https://link.coupang.com/a/jB2VQFweYu'),
+    defaultOffer('card', '릴홀더형 사원증 케이스 · 블랙', 'https://link.coupang.com/a/jB2V8Un9bw'),
+    defaultOffer('bag', '접어서 보관하는 보조 가방', 'https://link.coupang.com/a/jB2Wqsjs5s'),
+    defaultOffer('umbrella', '양산 겸용 · 커버 포함', 'https://link.coupang.com/a/jB2WI2G5G8'),
+    defaultOffer('insole', '블랙 · 2개', 'https://link.coupang.com/a/jB2W1KLDu8'),
+    defaultOffer('lace', '원터치 잠금 신발끈', 'https://link.coupang.com/a/jB2Xkpmrng'),
+    defaultOffer('shoesack', '신발을 따로 담는 여행용 파우치', 'https://link.coupang.com/a/jB2XCwLCxg'),
+    defaultOffer('deodorizer', '리프레쉬 · 100ml 2개', 'https://link.coupang.com/a/jB2XWcXkqG'),
+    defaultOffer('laundry', '방수·방습 주머니 10개', 'https://link.coupang.com/a/jB3bIGFCXQ'),
+    defaultOffer('towel', '슬림형 · 핑크 2개', 'https://link.coupang.com/a/jB2ZjXHcEm'),
+    defaultOffer('locker', '롱고리형 4단 · 실버 1개', 'https://link.coupang.com/a/jB2ZBwG7Ai'),
+    defaultOffer('warmer', '겨울용 플리스 목토시', 'https://link.coupang.com/a/jB2ZURKyu4'),
+    defaultOffer('glove', '미끄럼 방지 니트 장갑', 'https://link.coupang.com/a/jB20hyj7F6'),
+    defaultOffer('earmuff', '추운 날 귀를 덮는 방한용 귀마개', 'https://link.coupang.com/a/jB20zsFKQ8'),
+    defaultOffer('fan', '무선 핸디팬 T08 · 화이트', 'https://link.coupang.com/a/jB20Rv5RzE'),
+    defaultOffer('sleeves', '자외선 차단 팔토시 · 블랙', 'https://link.coupang.com/a/jB209zkdr2'),
+    defaultOffer('coolbag', '보온·보냉 가방 · 그레이', 'https://link.coupang.com/a/jB21rCSdga'),
+    defaultOffer('wipe', '페퍼민트 · 10개입 10팩', 'https://link.coupang.com/a/jB21KrbVVA'),
+    defaultOffer('tissue', '카카오프렌즈 포켓로션티슈 · 10매씩', 'https://link.coupang.com/a/jB211Nm6j6'),
+    defaultOffer('cream', '인텐시브 · 30ml 5개', 'https://link.coupang.com/a/jB22i9Pbd6'),
+    defaultOffer('lip', '무향 · 4g 3개', 'https://link.coupang.com/a/jB22CiOvwz'),
+    defaultOffer('dental', '마이 포켓 칫솔과 치약 20g', 'https://link.coupang.com/a/jB22V2I2Uu'),
+    defaultOffer('mouth', '오리지널 휴대용 가글 · 10ml 50개', 'https://link.coupang.com/a/jB23eq6Fzg'),
+    defaultOffer('mirror', '휴대용 탁상 거울 중형 · 딥레드', 'https://link.coupang.com/a/jB23wNdb0m'),
+    defaultOffer('comb', '쏙클린 헤어 브러시 · 브라운', 'https://link.coupang.com/a/jB23OEnKrA'),
     // Keep the unclassified legacy link private until the operator verifies it.
     {
       id: 'extra',
@@ -251,6 +299,8 @@ function parseSettings(raw: unknown): Settings {
   });
   if (raw.enabled && !offers.some((item) => item.enabled))
     throw new InvalidInput('한 품목 이상 켜거나 추천 영역을 꺼 주세요.');
+  if (offers.filter((item) => item.enabled).length > 50)
+    throw new InvalidInput('최대 50개까지 표시할 수 있습니다. 다른 상품을 끄고 다시 저장하세요.');
   if (typeof raw.survey !== 'boolean') throw new InvalidInput('설문 설정을 확인하세요.');
   return {
     enabled: raw.enabled,
@@ -344,6 +394,24 @@ async function readSettings(db: Database) {
     results: [row],
   } = await db.prepare("SELECT * FROM shuttle_reports WHERE id='settings'").all<DocumentRow>();
   const stored = row ? JSON.parse(row.value) : null;
+  // An earlier settings document has six recommendations and one spare. Respect
+  // existing edits, even disabled items, when adding the new catalog entries.
+  const legacy = ['snack', 'battery', 'socks', 'winter', 'summer', 'rest', 'extra'];
+  if (
+    Array.isArray(stored?.offers) &&
+    stored.offers.length === legacy.length &&
+    legacy.every((id) => stored.offers.some((o: Offer) => o.id === id))
+  ) {
+    let room = 50 - stored.offers.filter((o: Offer) => o.enabled).length;
+    const previous: Offer[] = stored.offers;
+    stored.offers = defaults.offers.map((o) => {
+      const kept = previous.find((old) => old.id === o.id);
+      if (kept) return kept;
+      const enabled = room > 0;
+      if (enabled) room -= 1;
+      return { ...o, enabled };
+    });
+  }
   // A center can disappear on a timetable refresh. Disable its coupon without losing other settings.
   if (stored?.sponsor?.center && !centerExists(stored.sponsor.center)) {
     stored.sponsor = { ...stored.sponsor, center: '', enabled: false };

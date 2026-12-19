@@ -100,21 +100,50 @@ test('only valid events, separate private settings and real amounts, no writes w
   process.env.NODE_ENV = 'development';
   const preview = await (await api.GET()).json();
   assert.deepEqual(
-    preview.offers.map((o) => o.id),
+    preview.offers.slice(0, 6).map((o) => o.id),
     ['snack', 'battery', 'socks', 'winter', 'summer', 'rest'],
   );
   assert.equal(preview.slot, '');
   process.env.NODE_ENV = 'production';
   globalThis.testBindings.SKIP_DB = testDatabase();
   const { offers } = await (await api.GET()).json();
-  assert.equal(offers.length, 6);
-  assert.equal(new Set(offers.map((o) => o.url)).size, 6);
+  assert.equal(offers.length, 50);
+  assert.equal(new Set(offers.map((o) => o.url)).size, 50);
+  assert.equal(new Set(offers.map((o) => o.id)).size, 50);
+  assert.equal(new Set(offers.map((o) => o.title)).size, 50);
+  assert.ok(offers.every((o) => o.title.length <= 24 && o.description.length <= 56));
   for (const offer of offers) assert.match(offer.url, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9_-]+$/);
   assert.equal(rankOffers(offers, '주간조', 12)[0].id, 'winter');
   assert.equal(rankOffers(offers, '주간조', 7)[0].id, 'summer');
   assert.equal(rankOffers(offers, '야간조', 12)[1].id, 'battery');
   const initial = await (await read()).json();
+  const oldConfig = structuredClone(initial.settings);
+  oldConfig.offers = oldConfig.offers.filter((o) =>
+    ['snack', 'battery', 'socks', 'winter', 'summer', 'rest', 'extra'].includes(o.id),
+  );
+  oldConfig.offers[0].title = '기존 제목';
+  oldConfig.offers[1].enabled = false;
+  const originalDb = globalThis.testBindings.SKIP_DB;
+  const legacyDb = testDatabase();
+  await legacyDb.prepare('CREATE TABLE shuttle_daily (day TEXT, kind TEXT, dimension TEXT, count INTEGER)').run();
+  await legacyDb
+    .prepare('CREATE TABLE shuttle_reports (id TEXT PRIMARY KEY,revision INTEGER,value TEXT,updated TEXT)')
+    .run();
+  await legacyDb
+    .prepare("INSERT INTO shuttle_reports VALUES ('settings',1,?,'')")
+    .bind(JSON.stringify(oldConfig))
+    .run();
+  globalThis.testBindings.SKIP_DB = legacyDb;
+  const expanded = await (await read()).json();
+  assert.equal(expanded.settings.offers.length, 51);
+  assert.equal(expanded.settings.offers[0].title, '기존 제목');
+  assert.equal(expanded.settings.offers[1].enabled, false);
+  assert.equal((await save({ settings: expanded.settings, revision: 1 })).status, 200);
+  globalThis.testBindings.SKIP_DB = originalDb;
   const settings = initial.settings;
+  const allEnabled = structuredClone(settings);
+  allEnabled.offers.forEach((o) => (o.enabled = true));
+  assert.equal((await save({ settings: allEnabled, revision: 0 })).status, 400);
   const update = () => save({ settings, revision: initial.revision });
   assert.equal(initial.rows.length, 0);
   assert.equal(initial.income.length, 0);
@@ -184,7 +213,7 @@ test('only valid events, separate private settings and real amounts, no writes w
   const published = await (await api.GET()).json();
   assert.deepEqual(Object.keys(published).sort(), ['offers', 'slot']);
   assert.equal(published.slot, '1234567890');
-  assert.equal(published.offers.length, 5);
+  assert.equal(published.offers.length, 49);
   assert.ok(!published.offers.some((o) => o.id === 'winter' || o.id === 'extra'));
   assert.equal(published.offers.find((o) => o.id === 'battery').url, second.url);
   assert.equal(rankOffers(published.offers, '야간조', 12)[0].id, 'battery');

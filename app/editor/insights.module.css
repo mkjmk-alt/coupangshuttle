@@ -86,6 +86,7 @@
   .revenueFields { grid-template-columns: 1.25fr repeat(6,minmax(0,1fr)); }
 }
 .products { display: grid; grid-template-columns: minmax(0,1fr); }
+.products .product[hidden] {display:none;}
 .product { display: grid; grid-template-columns: 155px minmax(0,1fr); gap: 10px; padding-block: 16px; border-top: 1px solid var(--line); }
 .product .fields { grid-template-columns: .8fr 1.3fr 1.5fr; }
 .save { position: sticky; bottom: 12px; z-index: 6; padding: 14px 18px; background: #fffffffa; border: 1px solid #cce0d7; border-radius: 16px; box-shadow: 0 5px 20px #11382e10; }
