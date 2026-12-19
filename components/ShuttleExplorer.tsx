@@ -10,6 +10,7 @@ import './route-flow.css';
 import { ShuttleStop } from '../types/shuttle';
 import { getRouteColor } from '../utils/color';
 import RouteShortcuts from './RouteShortcuts';
+import RouteSelect from './RouteSelect';
 import { getStopCoordinates, parseTime } from '../utils/dataSummary';
 import { getTimetableNotice } from '../utils/stopGuideData';
 import { passengerStops } from '../shared/passengerStops.mjs';
@@ -260,10 +261,11 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
   const fcList = useMemo(() => {
     if (!data) return [];
-    return Object.keys(data).map(key => ({
-      code: key,
-      name: formatCenterName(data[key].center?.name || key, key)
-    })).sort((a, b) => a.name.localeCompare(b.name, 'ko-KR', { numeric: true }));
+    return Object.keys(data).map(code => ({
+      value: code,
+      code,
+      label: formatCenterName(data[code].center?.name || code, code),
+    })).sort((a, b) => a.label.localeCompare(b.label, 'ko-KR', { numeric: true }));
   }, [data]);
 
   const shiftList = useMemo(() => {
@@ -492,53 +494,41 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     <div className="route-explorer">
       <form className="route-search-card" aria-label="노선 찾기" onSubmit={(event) => {
         event.preventDefault();
+        if (!selectedFC) {
+          document.getElementById('shuttle-center')?.click();
+          return;
+        }
         setCompareMode(false);
         document.getElementById('route-results')?.scrollIntoView({ block: 'start' });
       }}>
         <div className="route-search-fields">
-          <label>
-            <ShuttleIcon name="center" />
-            <span>물류센터</span>
-            <select id="shuttle-center" required value={selectedFC} onChange={(event) => {
-              setSelectedFC(event.target.value);
+          <RouteSelect id="shuttle-center" icon="center" label="물류센터" value={selectedFC}
+            placeholder="센터 선택" searchLabel="센터명 또는 코드 검색"
+            options={selectedFC ? [...fcList, { value: '', label: '센터 선택 해제' }] : fcList}
+            onChange={code => {
+              setSelectedFC(code);
               setFailedCenter('');
               setSelectedShift(null);
               setSelectedRoute('');
-            }}>
-              <option value="">센터 선택</option>
-              {fcList.map((fc) => <option key={fc.code} value={fc.code}>{fc.name}</option>)}
-            </select>
-            <ShuttleIcon name="down" />
-          </label>
-          <label>
-            <ShuttleIcon name="clock" />
-            <span>근무조</span>
-            <select id="shuttle-shift" value={selectedShift}
-              disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
-              onChange={(event) => {
-                setSelectedShift(event.target.value);
-                setSelectedRoute('');
-              }}>
-              {shiftList.map((shift) => <option key={shift} value={shift}>{shift}</option>)}
-              <option value="">{selectedFC ? '모든 근무조' : '근무조 선택'}</option>
-            </select>
-            <ShuttleIcon name="down" />
-          </label>
-          <label>
-            <ShuttleIcon name="route" />
-            <span>노선</span>
-            <select id="shuttle-route" value={selectedRoute}
-              disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
-              onChange={(event) => setSelectedRoute(event.target.value)}>
-              {!routeList.length && <option value="">{selectedFC && !centerLoading ? '노선 없음' : '노선 선택'}</option>}
-              {routeList.map((route) => <option key={route} value={route}>{route}</option>)}
-            </select>
-            <ShuttleIcon name="down" />
-          </label>
-          <button type="submit" disabled={centerLoading || Boolean(centerLoadError)}>
-            <ShuttleIcon name="search" />노선 찾기
-          </button>
+            }} />
+          <RouteSelect id="shuttle-shift" icon="clock" label="근무조" value={selectedShift}
+            placeholder="근무조 선택" disabled={!selectedFC || centerLoading || Boolean(centerLoadError)}
+            options={selectedFC ? [...shiftList.map(shift => ({ value: shift, label: shift })),
+              { value: '', label: '모든 근무조' }] : []}
+            onChange={shift => {
+              setSelectedShift(shift);
+              setSelectedRoute('');
+            }} />
+          <RouteSelect id="shuttle-route" icon="route" label="노선" value={selectedRoute}
+            placeholder={selectedFC && !centerLoading ? '노선 없음' : '노선 선택'}
+            searchLabel={routeList.length > 7 ? '노선명 검색' : undefined}
+            disabled={!routeList.length || centerLoading || Boolean(centerLoadError)}
+            options={routeList.map(route => ({ value: route, label: route }))}
+            onChange={setSelectedRoute} />
         </div>
+        <button className="route-submit" type="submit" tabIndex={0} disabled={centerLoading || Boolean(centerLoadError)}>
+          <ShuttleIcon name="search" />노선 찾기
+        </button>
       </form>
       {(centerLoading || centerLoadError) && (
         <div
