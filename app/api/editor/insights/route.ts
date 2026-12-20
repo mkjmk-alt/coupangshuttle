@@ -26,8 +26,8 @@ export async function PUT(request: Request) {
   const denied = authenticate(request);
   if (denied) return denied;
   try {
-    // Allow all 50 products and the spare slot at their maximum UTF-8 field lengths.
-    return await saveReport(await readBody(request, 32768));
+    // Allow all 70 products and the spare slot at their maximum UTF-8 field lengths.
+    return await saveReport(await readBody(request, 49152));
   } catch (error) {
     return failure(error);
   }

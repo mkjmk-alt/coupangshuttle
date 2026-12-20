@@ -23,6 +23,10 @@
   border: 1px solid #bfdbd1; border-radius: 12px; padding: 8px 14px; min-height: 44px;
 }
 .bag .more { margin-left: auto; display: inline-flex; align-items:center; justify-content:center; gap: 10px; }
+.shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.shortcuts .more { flex: 1 0 auto; }
+.shortcuts .more:not(:last-child) { background: var(--primary-dark); color: white; }
+.notice { flex: 1 1 100%; font-size: 14px; color: #355954; line-height: 1.6; margin: 0; word-break: keep-all; }
 .bag .more span { font-size: 18px; line-height: 1; }
 .filters { flex: 1 1 100%; min-width:0; display: grid; gap: 12px; }
 .tools,.groups { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -34,7 +38,9 @@
 .filters button[aria-pressed=true], .bag .more:hover { color:white; background:var(--primary-dark); border-color:var(--primary-dark); }
 .filters + .list:empty {display:none;}
 @container(max-width:540px) {
-  .bag .more {width:100%;}
+  .shortcuts { width: 100%; }
+  .shortcuts .more { font-size: 13px; padding: 7px 10px; }
+  .bag .more:last-child { width: 100%; }
   .filters .groups button { flex: 1 0 auto; font-size: 13px; padding: 7px 10px; }
 }
 @container (min-width: 760px) {

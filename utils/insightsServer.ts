@@ -31,6 +31,7 @@ function defaultOffer(id: ProductId, description: string, url: string): Offer {
   return { id, enabled: true, title: products[id], description, url };
 }
 
+const maxOffers = 70;
 const defaults: Settings = {
   enabled: true,
   approval: 'missing',
@@ -125,6 +126,26 @@ const defaults: Settings = {
     defaultOffer('mouth', '오리지널 휴대용 가글 · 10ml 50개', 'https://link.coupang.com/a/jB23eq6Fzg'),
     defaultOffer('mirror', '휴대용 탁상 거울 중형 · 딥레드', 'https://link.coupang.com/a/jB23wNdb0m'),
     defaultOffer('comb', '쏙클린 헤어 브러시 · 브라운', 'https://link.coupang.com/a/jB23OEnKrA'),
+    defaultOffer('twist', '미니 사이즈 · 1kg 약 150개입', 'https://link.coupang.com/a/jDBYBGnrwW'),
+    defaultOffer('crunky', '171g 1개', 'https://link.coupang.com/a/jDB0rZkt3I'),
+    defaultOffer('quail', '15g 20입', 'https://link.coupang.com/a/jDB0CZKdyu'),
+    defaultOffer('yakgwa', '1kg 1개', 'https://link.coupang.com/a/jDB0MhVSNM'),
+    defaultOffer('loacker', '믹스 1개', 'https://link.coupang.com/a/jDB0VSBwiW'),
+    defaultOffer('ohyes', '192g 2개', 'https://link.coupang.com/a/jDB053ZfSm'),
+    defaultOffer('melon', '500g 50개입', 'https://link.coupang.com/a/jDB1fwvGg0'),
+    defaultOffer('donut', '18g 20개', 'https://link.coupang.com/a/jDB1tnR6YK'),
+    defaultOffer('manju', '350g 1개', 'https://link.coupang.com/a/jDB1FpPWOi'),
+    defaultOffer('castella', '1kg 1박스', 'https://link.coupang.com/a/jDB1PAHAZg'),
+    defaultOffer('gummy', '구미 캔디 · 200g 1개', 'https://link.coupang.com/a/jDB12rLeeq'),
+    defaultOffer('rings', '700g 1개', 'https://link.coupang.com/a/jDB2cIPHhY'),
+    defaultOffer('hotbreak', '쫀득쿠키바 · 352g 31개입', 'https://link.coupang.com/a/jDB2mHI48y'),
+    defaultOffer('waffle', '개별 포장 · 50개입', 'https://link.coupang.com/a/jDB2vDwtUq'),
+    defaultOffer('sand', '두 가지 맛 · 50개입', 'https://link.coupang.com/a/jDB2EBXqwe'),
+    defaultOffer('wafer', '168g 1개', 'https://link.coupang.com/a/jDB2PFjKuq'),
+    defaultOffer('tofu', '60g 18개', 'https://link.coupang.com/a/jDB61wexae'),
+    defaultOffer('k236', '베이지 · 기본 선택 265mm · KCs 17-AV4CR-0141', 'https://link.coupang.com/a/jDB45gP9NI'),
+    defaultOffer('k214', '브라운 · 가죽제 · KCs 17-AV4CR-0140', 'https://link.coupang.com/a/jDB5mBErpA'),
+    defaultOffer('k211', '네이비 · 벨크로 · KCs 17-AV4CR-0139', 'https://link.coupang.com/a/jDB5AZm8WG'),
     // Keep the unclassified legacy link private until the operator verifies it.
     {
       id: 'extra',
@@ -299,8 +320,8 @@ function parseSettings(raw: unknown): Settings {
   });
   if (raw.enabled && !offers.some((item) => item.enabled))
     throw new InvalidInput('한 품목 이상 켜거나 추천 영역을 꺼 주세요.');
-  if (offers.filter((item) => item.enabled).length > 50)
-    throw new InvalidInput('최대 50개까지 표시할 수 있습니다. 다른 상품을 끄고 다시 저장하세요.');
+  if (offers.filter((item) => item.enabled).length > maxOffers)
+    throw new InvalidInput(`최대 ${maxOffers}개까지 표시할 수 있습니다. 다른 상품을 끄고 다시 저장하세요.`);
   if (typeof raw.survey !== 'boolean') throw new InvalidInput('설문 설정을 확인하세요.');
   return {
     enabled: raw.enabled,
@@ -394,23 +415,20 @@ async function readSettings(db: Database) {
     results: [row],
   } = await db.prepare("SELECT * FROM shuttle_reports WHERE id='settings'").all<DocumentRow>();
   const stored = row ? JSON.parse(row.value) : null;
-  // An earlier settings document has six recommendations and one spare. Respect
-  // existing edits, even disabled items, when adding the new catalog entries.
-  const legacy = ['snack', 'battery', 'socks', 'winter', 'summer', 'rest', 'extra'];
-  if (
-    Array.isArray(stored?.offers) &&
-    stored.offers.length === legacy.length &&
-    legacy.every((id) => stored.offers.some((o: Offer) => o.id === id))
-  ) {
-    let room = 50 - stored.offers.filter((o: Offer) => o.enabled).length;
-    const previous: Offer[] = stored.offers;
-    stored.offers = defaults.offers.map((o) => {
-      const kept = previous.find((old) => old.id === o.id);
-      if (kept) return kept;
-      const enabled = room > 0;
-      if (enabled) room -= 1;
-      return { ...o, enabled };
-    });
+  // Only expand complete earlier catalogs. Never replace saved entries or enable the spare.
+  const previous: Offer[] = stored?.offers;
+  if (Array.isArray(previous) && (previous.length === 7 || previous.length === 51)) {
+    const ids = new Set(previous.map((o) => o.id));
+    const original = defaults.offers.slice(0, previous.length - 1);
+    if (ids.has('extra') && original.every((o) => ids.has(o.id))) {
+      let room = maxOffers - previous.filter((o) => o.enabled).length;
+      for (const item of defaults.offers) {
+        if (ids.has(item.id)) continue;
+        const enabled = item.enabled && room > 0;
+        if (enabled) room -= 1;
+        previous.push({ ...item, enabled });
+      }
+    }
   }
   // A center can disappear on a timetable refresh. Disable its coupon without losing other settings.
   if (stored?.sponsor?.center && !centerExists(stored.sponsor.center)) {

@@ -7,7 +7,7 @@ import styles from './CoupangBanner.module.css';
 export function useOfferFilter(offers: Offer[], label: string) {
   const [group, setGroup] = useState('');
   const [query, setQuery] = useState('');
-  const normalize = (s: string) => s.toLowerCase().replace(/\s/g, '');
+  const normalize = (s: string) => s.toLowerCase().replace(/[\s-]/g, '');
   const term = normalize(query);
   const groups = Array.from(new Set(offers.map((o) => productInfo[o.id].group)));
   const filtered = offers.filter((item) => {
@@ -17,9 +17,12 @@ export function useOfferFilter(offers: Offer[], label: string) {
       (!term || normalize([item.title, item.description, info.label, info.group].join(' ')).includes(term))
     );
   });
-  function clear() {
-    setGroup('');
+  function selectGroup(value: string) {
+    setGroup(value);
     setQuery('');
+  }
+  function clear() {
+    selectGroup('');
   }
   const controls = (
     <div className={styles.filters}>
@@ -51,5 +54,5 @@ export function useOfferFilter(offers: Offer[], label: string) {
       {!filtered.length && <p>일치하는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요.</p>}
     </div>
   );
-  return { filtered, controls, clear };
+  return { filtered, controls, clear, groups, selectGroup };
 }

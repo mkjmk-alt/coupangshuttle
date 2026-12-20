@@ -19,7 +19,7 @@ const hooks = registerHooks({
 });
 const api = await import('../app/api/insights/route.ts');
 const admin = await import('../app/api/editor/insights/route.ts');
-const { kstDay, addDays, visitKind, summarize, rankOffers, periodSummary } = await import('../utils/insights.ts');
+const { kstDay, addDays, visitKind, summarize, rankOffers, productInfo, periodSummary } = await import('../utils/insights.ts');
 hooks.deregister();
 
 const url = 'https://example.test';
@@ -107,15 +107,22 @@ test('only valid events, separate private settings and real amounts, no writes w
   process.env.NODE_ENV = 'production';
   globalThis.testBindings.SKIP_DB = testDatabase();
   const { offers } = await (await api.GET()).json();
-  assert.equal(offers.length, 50);
-  assert.equal(new Set(offers.map((o) => o.url)).size, 50);
-  assert.equal(new Set(offers.map((o) => o.id)).size, 50);
-  assert.equal(new Set(offers.map((o) => o.title)).size, 50);
+  assert.equal(offers.length, 70);
+  assert.equal(new Set(offers.map((o) => o.url)).size, 70);
+  assert.equal(new Set(offers.map((o) => o.id)).size, 70);
+  assert.equal(new Set(offers.map((o) => o.title)).size, 70);
   assert.ok(offers.every((o) => o.title.length <= 24 && o.description.length <= 56));
   for (const offer of offers) assert.match(offer.url, /^https:\/\/link\.coupang\.com\/a\/[A-Za-z0-9_-]+$/);
   assert.equal(rankOffers(offers, '주간조', 12)[0].id, 'winter');
   assert.equal(rankOffers(offers, '주간조', 7)[0].id, 'summer');
   assert.equal(rankOffers(offers, '야간조', 12)[1].id, 'battery');
+  const group = (name) => offers.filter((o) => productInfo[o.id].group === name);
+  assert.equal(group('한입 간식').length, 17);
+  assert.deepEqual(group('KCs 안전화').map((o) => [o.title, o.description.split('KCs ')[1]]), [
+    ['K2-36 안전화', '17-AV4CR-0141'],
+    ['K2-14 안전화', '17-AV4CR-0140'],
+    ['K2-11 안전화', '17-AV4CR-0139'],
+  ]);
   const initial = await (await read()).json();
   const oldConfig = structuredClone(initial.settings);
   oldConfig.offers = oldConfig.offers.filter((o) =>
@@ -135,10 +142,21 @@ test('only valid events, separate private settings and real amounts, no writes w
     .run();
   globalThis.testBindings.SKIP_DB = legacyDb;
   const expanded = await (await read()).json();
-  assert.equal(expanded.settings.offers.length, 51);
+  assert.equal(expanded.settings.offers.length, 71);
   assert.equal(expanded.settings.offers[0].title, '기존 제목');
   assert.equal(expanded.settings.offers[1].enabled, false);
   assert.equal((await save({ settings: expanded.settings, revision: 1 })).status, 200);
+  const existing = structuredClone(initial.settings);
+  existing.offers = existing.offers.filter((o) => !['한입 간식', 'KCs 안전화'].includes(productInfo[o.id].group));
+  assert.equal(existing.offers.length, 51);
+  existing.offers[10].enabled = false;
+  existing.offers[20].title = '수정된 기존 상품';
+  await legacyDb.prepare("UPDATE shuttle_reports SET value=? WHERE id='settings'").bind(JSON.stringify(existing)).run();
+  const upgraded = await (await read()).json();
+  assert.deepEqual(upgraded.settings.offers.slice(0, 51), existing.offers);
+  assert.equal(upgraded.settings.offers.filter((o) => o.enabled).length, 69);
+  assert.equal((await save({ settings: upgraded.settings, revision: upgraded.revision })).status, 200);
+  assert.deepEqual((await (await read()).json()).settings.offers, upgraded.settings.offers);
   globalThis.testBindings.SKIP_DB = originalDb;
   const settings = initial.settings;
   const allEnabled = structuredClone(settings);
@@ -213,7 +231,7 @@ test('only valid events, separate private settings and real amounts, no writes w
   const published = await (await api.GET()).json();
   assert.deepEqual(Object.keys(published).sort(), ['offers', 'slot']);
   assert.equal(published.slot, '1234567890');
-  assert.equal(published.offers.length, 49);
+  assert.equal(published.offers.length, 69);
   assert.ok(!published.offers.some((o) => o.id === 'winter' || o.id === 'extra'));
   assert.equal(published.offers.find((o) => o.id === 'battery').url, second.url);
   assert.equal(rankOffers(published.offers, '야간조', 12)[0].id, 'battery');

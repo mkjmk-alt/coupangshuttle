@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { kstDay, rankOffers, productInfo, type Offer } from '@/utils/insights';
 import { useOfferFilter } from './OfferFilter';
 import { useSiteInsights } from './SiteInsights';
@@ -63,13 +63,14 @@ export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift
   const filter = useOfferFilter(ranked, preview ? '상품 미리보기' : '출근 가방');
   const showAll = expanded && ranked.length > 6;
   const heading = useRef<HTMLButtonElement>(null);
-  function toggle() {
-    if (showAll) filter.clear();
+  function toggle(event: MouseEvent<HTMLButtonElement>) {
+    filter.selectGroup(event.currentTarget.value);
     setExpanded(!showAll);
     heading.current?.focus({ preventScroll: true });
     heading.current?.scrollIntoView({ block: 'center' });
   }
   if (!ranked.length) return null;
+  const visible = showAll ? filter.filtered : ranked.slice(0, 6);
   return (
     <section className={styles.bag} aria-label="오늘의 출근 가방">
       <div className={styles.heading}>
@@ -96,14 +97,27 @@ export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift
         </div>
       </div>
       {ranked.length > 6 && (
-        <button ref={heading} className={styles.more} type="button" aria-expanded={showAll} onClick={toggle}>
-          {showAll ? '추천 6개만 보기' : '상품 ' + ranked.length + '개 전체 보기'}
-          <span aria-hidden="true">{showAll ? '⌃' : '⌄'}</span>
-        </button>
+        <div className={styles.shortcuts}>
+          {!showAll && (['한입 간식', 'KCs 안전화'] as const).filter((g) => filter.groups.includes(g)).map((g) => (
+            <button key={g} type="button" className={styles.more} value={g} onClick={toggle}>
+              {g}
+            </button>
+          ))}
+          <button ref={heading} className={styles.more} type="button" aria-expanded={showAll} onClick={toggle}>
+            {showAll ? '추천 6개만 보기' : '상품 ' + ranked.length + '개 전체 보기'}
+            <span aria-hidden="true">{showAll ? '⌃' : '⌄'}</span>
+          </button>
+        </div>
       )}
       {showAll && filter.controls}
+      {visible.some((item) => productInfo[item.id].group === 'KCs 안전화') && (
+        <p className={styles.notice}>
+          안전화 인증번호는 모델별 대표 번호입니다. 구매 전 판매 페이지에서 선택한 모델과 사이즈, KCs 표시를 확인하고
+          근무지의 안전화 기준에 맞는지 확인하세요.
+        </p>
+      )}
       <div className={styles.list}>
-        {(showAll ? filter.filtered : ranked.slice(0, 6)).map((item) => (
+        {visible.map((item) => (
           <Recommendation key={item.id} item={item} preview={preview} seen={seen} />
         ))}
       </div>
