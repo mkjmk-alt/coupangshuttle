@@ -2,9 +2,12 @@
 
 import './route-flow.css';
 import Link from 'next/link';
+import { passengerNote, passengerStopName } from '../shared/passengerStops.mjs';
+import { DepartureClock, DepartureRemaining } from '../shared/DepartureClock';
+import { StopDirections } from '../shared/StopDirections';
 import { BoardingFinder } from '../shared/BoardingFinder';
 import RouteShortcuts, { type RouteChoice } from './RouteShortcuts';
-import { useCenterView } from './SiteInsights';
+import { useRouteView, useCenterView } from './SiteInsights';
 import { getStopMapLinks, parseTime } from '@/utils/dataSummary';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
@@ -132,6 +135,8 @@ export default function StopGuide() {
     [activeRoute, activeShift, selectedCenter, selectedFC],
   );
 
+  useRouteView(!unavailable && activeRoute && selectedStops.length
+    ? JSON.stringify([selectedFC, activeShift, activeRoute]) : '');
   const notice = getTimetableNotice(selectedStops);
   const visibleStops = useMemo(() => {
     const filtered = filterGuideStops(selectedStops, searchQuery);
@@ -347,45 +352,49 @@ export default function StopGuide() {
             </div>
 
             {visibleStops.length > 0 ? (
-              <ol className="stop-guide-list">
-                {visibleStops.map((stop) => {
-                  const stopId = `${stop.fcCode}-${stop.shift}-${stop.route}-${stop.routeIndex}`;
-                  const maps = getStopMapLinks(stop);
-                  const photo = getPhoto(stop);
-                  const note = stop.Remarks || stop.Info;
+              <DepartureClock stops={visibleStops}>
+                <ol className="stop-guide-list">
+                  {visibleStops.map((stop) => {
+                    const stopId = `${stop.fcCode}-${stop.shift}-${stop.route}-${stop.routeIndex}`;
+                    const maps = getStopMapLinks(stop);
+                    const photo = getPhoto(stop);
+                    const note = passengerNote(stop);
 
-                  return (
-                    <li key={stopId} className="stop-guide-item">
-                      <div className="stop-guide-order" aria-label={`${stop.routeIndex}번째 정류장`}>
-                        {String(stop.routeIndex).padStart(2, '0')}
-                      </div>
-                      <span className="stop-guide-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
-                      <div className="stop-guide-item-body">
-                        <h3>{stop.Name}</h3>
-                        {(!activeRoute || !activeShift) && <div className="stop-guide-item-meta">
-                          <button type="button" className="stop-open-route" onClick={() =>
-                            openRoute({ center: stop.fcCode, shift: stop.shift, route: stop.route })
-                          }>{stop.shift} · {stop.route} 시간표 보기</button>
-                        </div>}
-                        <p>{stop.Address || '주소 정보가 없습니다.'}</p>
-                        {!maps && <p>위치 확인 필요</p>}
-                        {note && <div className="stop-guide-note">{note}</div>}
-                      </div>
-                      <div className="stop-guide-item-actions">
-                        {stop.Address && <button type="button" onClick={() => handleCopyAddress(stop)}>
-                          {copiedStopId === stopId ? '복사됨' : '주소 복사'}
-                        </button>}
-                        {maps && <>
-                          <a href={maps.kakao} target="_blank" rel="noopener noreferrer">카카오맵</a>
-                          <a href={maps.naver} target="_blank" rel="noopener noreferrer">네이버지도</a>
-                        </>}
-                        {photo && <a href={photo} target="_blank" rel="noopener noreferrer">정류장 사진</a>}
-                        <Link href={getReportUrl(stop)} prefetch={false}>오류 제보</Link>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                    return (
+                      <li key={stopId} className="stop-guide-item">
+                        <div className="stop-guide-order" aria-label={`${stop.routeIndex}번째 정류장`}>
+                          {String(stop.routeIndex).padStart(2, '0')}
+                        </div>
+                        <span className="stop-guide-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
+                        <div className="stop-guide-item-body">
+                          <h3>{passengerStopName(stop)}</h3>
+                          {(!activeRoute || !activeShift) && <div className="stop-guide-item-meta">
+                            <button type="button" className="stop-open-route" onClick={() =>
+                              openRoute({ center: stop.fcCode, shift: stop.shift, route: stop.route })
+                            }>{stop.shift} · {stop.route} 시간표 보기</button>
+                          </div>}
+                          <DepartureRemaining stop={stop} />
+                          <p>{stop.Address || '주소 정보가 없습니다.'}</p>
+                          {!maps && <p>위치 확인 필요</p>}
+                          {note && <div className="stop-guide-note">{note}</div>}
+                        </div>
+                        <div className="stop-guide-item-actions">
+                          <StopDirections stop={stop} />
+                          {stop.Address && <button type="button" onClick={() => handleCopyAddress(stop)}>
+                            {copiedStopId === stopId ? '복사됨' : '주소 복사'}
+                          </button>}
+                          {maps && <>
+                            <a href={maps.kakao} target="_blank" rel="noopener noreferrer">카카오맵</a>
+                            <a href={maps.naver} target="_blank" rel="noopener noreferrer">네이버지도</a>
+                          </>}
+                          {photo && <a href={photo} target="_blank" rel="noopener noreferrer">정류장 사진</a>}
+                          <Link href={getReportUrl(stop)} prefetch={false}>오류 제보</Link>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </DepartureClock>
             ) : (
               <div className="stop-guide-empty">
                 <strong>검색 결과가 없습니다.</strong>

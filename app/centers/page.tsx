@@ -23,7 +23,9 @@ export default function CentersPage() {
       </header>
 
       <CenterDirectory items={centers}>
-        <div className="center-freshness"><DataUpdatePill reviewedAt={metadata.lastUpdated ?? ''} /></div>
+        <div className="center-freshness">
+          <DataUpdatePill reviewedAt={metadata.lastUpdated ?? ''} sourceStartedAt={metadata.sourceStartedAt} />
+        </div>
         <details className="center-data-note">
           <summary>센터 목록 집계 기준</summary>
           <p>공개된 센터별 셔틀 자료에서 근무조, 노선과 정류장을 집계했습니다. 정류장 수는 노선별 정차 횟수를 합산한 값입니다.</p>

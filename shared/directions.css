@@ -1,0 +1,82 @@
+button.shuttle-directions {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid #b9e1d3;
+  color: #006450;
+  background: #f1fbf6;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.route-timetable-list button.shuttle-directions { min-height: 36px; margin-top: 6px; }
+.stop-tools button.shuttle-directions { border-color: #b9e1d3; background: #e1f7ee; color: #006450; }
+body:has(.shuttle-directions-dialog[open]) { overflow: hidden; }
+.shuttle-directions-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(420px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100% - 36px);
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 18px 64px rgb(12 55 45 / 18%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: white;
+  color: #142f35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.shuttle-directions-dialog::backdrop { background: rgb(13 39 36 / 46%); }
+.directions-body { padding: 14px clamp(14px, 5vw, 22px) 22px; }
+.directions-body .directions-heading, .directions-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.directions-heading h2 { margin: 0; font-size: 20px; font-weight: 760; line-height: 1.35; }
+.directions-body button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.directions-body button:disabled { cursor: progress; opacity: .65; }
+.shuttle-directions:focus-visible, .directions-body button:focus-visible { outline: 3px solid #13866c; outline-offset: 2px; }
+.directions-heading button { padding-inline: 8px; color: #375e59; background: transparent; }
+.directions-destination { margin: 10px 0 16px; padding: 14px; background: #f2f7f5; border-radius: 12px; }
+.directions-destination strong { font-size: 17px; line-height: 1.45; }
+.directions-body p { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: #4e6565; }
+.directions-destination p { margin-top: 5px; }
+.directions-body .directions-warning { color: #8a460e; }
+.directions-body .directions-location { width: 100%; background: #006b59; color: white; padding: 10px; }
+.directions-location[aria-pressed=true] { background: #e1f7ee; color: #006450; }
+.directions-choices { display: grid; gap: 8px; margin: 16px 0 0; }
+.directions-choices button { padding: 12px 14px; color: #153331; background: white; border: 1px solid #cde2dc; }
+.directions-choices button > span { font-size: 14px; color: #006450; }
+.directions-choices button:hover { background: #f2fbf7; }
+.directions-body .directions-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 12px;
+  font-weight: 700;
+  color: #006450;
+}

@@ -733,6 +733,15 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
+      // A manual re-merge has no new extraction ID. Leave the published data
+      // and any subsequent editor corrections intact when the baseline matches.
+      if (Object.keys(current).length && jsonEquals(base, update)) {
+        return NextResponse.json({
+          success: true,
+          unchanged: true,
+          message: '이미 반영한 원본입니다. 수동 보정과 갱신 시각을 유지합니다.',
+        });
+      }
       const merged = mergeData(base, update, manual, current);
       const timestamp = kstTimestamp();
       const changeLogEntry = buildChangeLogEntry(

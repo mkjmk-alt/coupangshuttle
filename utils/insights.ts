@@ -82,7 +82,7 @@ export const approvals = {
   ready: '준비됨',
 } as const;
 export const surveyOptions = { yes: '이용할 것 같아요', maybe: '더 고민해 볼게요', no: '필요 없어요' } as const;
-export const surveyQuestion = '교대 일정과 저장한 노선의 변경을 앱에서 알려 드리면 월 1,900원에 이용하시겠어요?';
+export const surveyQuestion = '앱을 닫아 둬도 교대 일정과 노선 변경을 바로 알려 드리면 월 1,900원에 이용하시겠어요?';
 export type Sponsor = {
   enabled: boolean;
   center: string;
@@ -129,7 +129,7 @@ export type Income = {
   redemptions: number | null;
 };
 export type DailyIncome = Income & { revision: number };
-export type Metric = 'view' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'firstClick' | 'catalogOpen' | 'ad' | 'survey' | 'coupon';
+export type Metric = 'view' | 'traffic' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'firstClick' | 'catalogOpen' | 'ad' | 'survey' | 'coupon';
 export type MetricRow = { day: string; kind: Metric; key: string; count: number };
 export type Report = {
   settings: Settings;

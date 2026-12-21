@@ -47,6 +47,10 @@ export default function OperationsPolicy() {
         <h1>운영 및 데이터 정책</h1>
         <dl className="grid gap-3">
           <div>
+            <dt className="text-sm font-bold text-[var(--muted)]">원본 조회 시작</dt>
+            <dd className="font-bold">{metadata.sourceStartedAt ? `${metadata.sourceStartedAt} (한국시간)` : '기록 없음'}</dd>
+          </div>
+          <div>
             <dt className="text-sm font-bold text-[var(--muted)]">마지막 갱신 시각</dt>
             <dd className="font-bold">{metadata.lastUpdated ? `${metadata.lastUpdated} (한국시간)` : '확인되지 않음'}</dd>
           </div>
@@ -76,12 +80,17 @@ export default function OperationsPolicy() {
 
         <section className="rounded-2xl border border-amber-100 bg-amber-50/70 p-6">
           <h2 className="text-lg font-bold text-slate-900">현재 데이터 상태</h2>
-          <p className="mt-2 text-slate-700"><DataFreshnessLabel reviewedAt={metadata.lastUpdated ?? ''} /></p>
+          <p className="mt-2 text-slate-700"><DataFreshnessLabel reviewedAt={metadata.sourceStartedAt ?? ''} /></p>
           <p className="mt-2 text-slate-700">
             자동 검사는 주소·정류장명·좌표·시간 순서를 확인하지만 현장 운행을 대신 검증하지는 않습니다.
             센터별 요약은 <Link href="/centers" className="font-bold text-indigo-700 underline">센터 안내</Link>에서,
             공개 변경 범위는 <Link href="/updates" className="font-bold text-indigo-700 underline">데이터 변경 이력</Link>에서
             확인할 수 있습니다.
+          </p>
+          <p className="mt-2 text-slate-700">
+            퇴근 전용 노선에서 모든 시각이 자정이거나 자정부터 1분 간격으로 적혀 있으면 미확인으로 표시합니다.
+            센터부터 모든 정류장이 1분 간격이고 직선거리 20km 이상인 구간이 있으면 센터 출발 원문만
+            참고용으로 표시합니다. 이런 시각은 노선 비교와 시각 변경 이력에서 제외합니다.
           </p>
         </section>
 
@@ -106,24 +115,28 @@ export default function OperationsPolicy() {
           <h2 className="mb-5 border-b border-slate-200 pb-2 text-xl font-bold">
             2. 업데이트 날짜와 시간의 의미
           </h2>
+          <p className="mb-4 text-slate-600">
+            원본 조회 시작은 전체 센터 수집 작업의 폴더 이름에 기록된 시작 시각입니다.
+            각 센터의 조회 완료 시각과 다를 수 있습니다. 새로 조회를 완료하면 내용이 같아도 조회 시각을 갱신합니다.
+            같은 추출본을 다시 사용하거나 수동으로 보정해도 원본 조회 시각은 유지됩니다.
+          </p>
           <div className="grid gap-5 md:grid-cols-2">
             <div className="rounded-2xl border border-indigo-100 p-6">
-              <p className="font-bold text-indigo-700">최신 자동 배포일</p>
+              <p className="font-bold text-indigo-700">자동 배포 자료 생성 · {metadata.lastAutoDeploy || '기록 없음'}</p>
               <p className="mt-2 text-slate-600">
-                전체 데이터 병합이 성공해 배포용 데이터와 메타데이터가 저장된 한국시간(KST)입니다.
+                전체 자료를 병합해 배포용 파일을 저장한 한국시간입니다. 실제 홈페이지 반영까지 시간이 더 걸릴 수 있습니다.
               </p>
             </div>
             <div className="rounded-2xl border border-amber-100 p-6">
-              <p className="font-bold text-amber-700">최신 수동 변경일</p>
+              <p className="font-bold text-amber-700">수동 변경 · {metadata.lastManualChange || '기록 없음'}</p>
               <p className="mt-2 text-slate-600">
                 운영자가 보정한 내용이 데이터에 반영된 한국시간(KST)입니다.
               </p>
             </div>
           </div>
           <p className="mt-4 text-slate-600">
-            두 시각은 서로 독립적으로 관리됩니다. 전체 자동 배포는 자동 배포 시각만, 수동 저장은
-            수동 변경 시각만 갱신합니다. 홈페이지의 &quot;Latest Update&quot;는 실제 공개 데이터가
-            마지막으로 갱신된 시각을 표시합니다.
+            홈페이지의 데이터 최종 업데이트는 전체 자료 병합과 수동 변경 중 마지막으로 반영한 작업의 시각입니다.
+            자료가 오래됐는지는 원본 조회 시작을 기준으로 판단합니다.
           </p>
         </section>
 

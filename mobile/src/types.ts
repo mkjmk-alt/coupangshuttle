@@ -33,6 +33,9 @@ export type SavedRoute = {
   route: string;
   savedAt: string;
   seenId?: string;
+  alertAfter?: string;
+  alertSince?: string;
+  deviceAlert?: boolean;
 };
 
 export type TabId = 'map' | 'stops' | 'saved' | 'more';
@@ -47,6 +50,7 @@ export type NearbyStop = ShuttleStop & {
 export type Selection = Pick<SavedRoute, 'centerCode' | 'shift' | 'route'>;
 export type DisplayStop = ShuttleStop & {
   timeNeedsCheck?: boolean;
+  sourceDeparture?: string;
   Shift?: string;
   'Route Name'?: string;
   Order?: number;

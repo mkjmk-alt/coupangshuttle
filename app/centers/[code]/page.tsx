@@ -6,7 +6,7 @@ import CenterShiftRoutes from '@/components/CenterShiftRoutes';
 import '../centers.css';
 import { getStopCoordinates, hasAddress, parseTime, summarizeCenter } from '@/utils/dataSummary';
 import { compareNames, compareShifts, getLocationWarning, getTimetableNotice } from '@/utils/stopGuideData';
-import { passengerStops } from '@/shared/passengerStops.mjs';
+import { passengerStops, passengerStopName } from '@/shared/passengerStops.mjs';
 import { getCenterCodes, readCenter, readDataMetadata } from '@/utils/centerDirectory';
 import { formatCenterAddress, formatCenterName, getCenterHomepage } from '@/utils/centerDisplay';
 
@@ -37,8 +37,8 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
   const center = readCenter(code);
   if (!center) notFound();
 
-  const { lastUpdated = '' } = readDataMetadata();
-  const summary = summarizeCenter(center, lastUpdated);
+  const { lastUpdated = '', sourceStartedAt = '' } = readDataMetadata();
+  const summary = summarizeCenter(center, sourceStartedAt);
   const name = formatCenterName(summary.name, code);
   const address = formatCenterAddress(summary.address);
   // Keep warnings alongside the affected stops. The map and guide load photos and coordinates.
@@ -51,18 +51,21 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
       const stops = passengerStops(shift, rows.map(row => ({
         route,
         Name: text(row.Name),
+        Latitude: row.Latitude,
+        Longitude: row.Longitude,
         Address: text(row.Address),
         Time: text(row.Time),
         Remarks: text(row.Remarks) || text(row.Info),
       })), route);
       return {
         route,
+        ...(stops[0]?.sourceDeparture && { sourceDeparture: stops[0].sourceDeparture }),
         notice: getTimetableNotice(stops),
         hasMap: rows.some(row => getStopCoordinates(row.Latitude, row.Longitude)),
         stops: stops.map(stop => {
           const locationWarning = getLocationWarning(stop);
           return {
-            name: stop.Name || '정류장명 미확인',
+            name: passengerStopName(stop) || '정류장명 미확인',
             address: hasAddress(stop.Address) ? stop.Address : '주소 미확인',
             time: parseTime(stop.Time) === null ? '' : stop.Time.padStart(5, '0'),
             ...(locationWarning && { locationWarning }),
@@ -84,7 +87,7 @@ export default async function CenterDetailPage({ params }: CenterDetailPageProps
           <a href={getCenterHomepage(code)} target="_blank" rel="noopener noreferrer">
             센터 공식 홈페이지 <span aria-hidden="true">↗</span><span className="sr-only"> (새 탭)</span>
           </a>
-          <CenterDataFreshness reviewedAt={lastUpdated} warningCount={summary.warningCount}>
+          <CenterDataFreshness reviewedAt={lastUpdated} sourceStartedAt={sourceStartedAt} warningCount={summary.warningCount}>
             <p>근무조 {summary.shiftCount}개 · 노선 {summary.routeCount}개 · 정류장 {summary.stopCount}개</p>
             {summary.warningCount > 0 && (
               <p>주소·시각·지도 위치 등 자동 검사에서 확인이 필요한 항목입니다. 현장 안내와 다르면 <Link href="/contact">오류를 제보해 주세요</Link>.</p>

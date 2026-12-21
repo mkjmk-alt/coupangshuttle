@@ -1,7 +1,11 @@
 .saved-changes { width: 100%; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; color: #2a423e; }
 .saved-changes > :is(strong,span,small) { display: block; padding: 2px 10px; background: #eff9f6; }
 .saved-changes > strong { padding-top: 8px; color: #006450; border-radius: 10px 10px 0 0; }
-.saved-changes > small { padding-bottom: 8px; color: #48635e; border-radius: 0 0 10px 10px; }
+.saved-changes .saved-change-row { display: grid; padding: 5px 10px; background: #eff9f6; }
+.saved-changes .saved-change-row + .saved-change-row { border-top: 1px solid #d4ebe5; }
+.saved-changes .saved-change-row:last-of-type { border-radius: 0 0 10px 10px; }
+.saved-changes .saved-change-row small { color: #48635e; }
+.saved-changes summary { cursor: pointer; padding: 10px 4px; font-weight: 650; color: #006451; }
 .saved-changes > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .saved-changes > div > button { min-height: 42px; background: none; border: 0; padding: 4px; font-size: 14px; font-weight: 700; color: #006857; cursor: pointer; }
 .saved-item:has(.saved-changes) { flex-wrap: wrap; }

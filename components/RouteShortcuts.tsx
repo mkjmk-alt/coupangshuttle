@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { RouteAlertBanner, useRouteAlerts, WatchControls, type Watch } from '../shared/RouteAlerts';
+import { watchSettings } from '../shared/alertSummary.mjs';
 import { useRouteChanges, SavedChanges } from '../shared/SavedChanges';
 import { exportRoutes, importRoutes } from '../utils/savedTransfer';
 import { loadInitialShuttleData } from '../utils/shuttleDataLoader';
@@ -10,7 +12,7 @@ import { useEffect, useRef, useMemo, useState, useSyncExternalStore } from 'reac
 import { getCenterRouteUrl, formatCenterName } from '@/utils/centerDisplay';
 import { resolveRouteName } from '@/shared/routeNames.mjs';
 
-export interface RouteChoice {
+export interface RouteChoice extends Watch {
   center: string;
   shift: string;
   route: string;
@@ -101,7 +103,9 @@ export function SavedRoutesButton() {
   const router = useRouter();
   const { saved, toggle, notice, writeSaved } = useSavedRoutes();
   const [opened, setOpened] = useState(false);
-  const entries = useRouteChanges(opened && saved.length > 0);
+  const watching = saved.some(row => !!row.alertAfter);
+  const entries = useRouteChanges(watching || (opened && saved.length > 0), '', watching);
+  const alerts = useRouteAlerts(entries, saved);
   const file = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<RouteChoice[]>([]);
   const [transfer, setTransfer] = useState('');
@@ -148,19 +152,35 @@ export function SavedRoutesButton() {
   }
 
   const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function openFromNotification() {
+      if (location.hash === '#saved-routes' && !panel.current?.matches(':popover-open')) panel.current?.showPopover();
+    }
+    openFromNotification();
+    window.addEventListener('hashchange', openFromNotification);
+    return () => window.removeEventListener('hashchange', openFromNotification);
+  }, []);
 
   return (
     <div className="saved-control">
+      {!opened && <RouteAlertBanner summary={alerts} onOpen={() => panel.current?.showPopover()} />}
       <button type="button" popoverTarget="saved-routes" className="saved-trigger">
         <ShuttleIcon name="save" />저장한 노선{saved.length > 0 && ` ${saved.length}`}
+        {!!alerts.count && <span className="shuttle-alert-count" aria-label={`변경 ${alerts.count}건`}>{alerts.count}</span>}
       </button>
       <div id="saved-routes" popover="auto" ref={panel} className="mobile-more-panel"
-        onToggle={event => setOpened(event.newState === 'open')}>
+        onToggle={event => {
+          const open = event.newState === 'open';
+          setOpened(open);
+          if (open && watching) window.dispatchEvent(new Event('shuttle:refresh-changes'));
+        }}>
         <div className="more-heading">
           <strong>저장한 노선</strong>
           <button type="button" popoverTarget="saved-routes" popoverTargetAction="hide">닫기</button>
         </div>
         {saved.length === 0 && <p>지도나 정류장 안내에서 근무조와 노선을 선택하고 ‘노선 저장’을 눌러 보세요.</p>}
+        {!!alerts.count && <p className="route-alert-status" role="status">새 변경 · {alerts.text}</p>}
+        {alerts.failed && <p role="alert">기기 알림을 보내지 못했습니다. 알림 권한을 확인하세요.</p>}
         {entries === null && <p role="status">변경 이력을 불러오지 못했습니다. 저장 노선은 그대로 사용할 수 있습니다.</p>}
         {saved.map((item) => {
           const url = getCenterRouteUrl(item.center, item.shift, item.route);
@@ -181,8 +201,14 @@ export function SavedRoutesButton() {
                 <button type="button" aria-label={`${label} 저장 목록에서 삭제`} onClick={() => toggle(item)}>삭제</button>
               </div>
               <SavedChanges entries={entries} center={item.center} shift={item.shift} route={item.route}
-                seenId={item.seenId} onRead={id => markRead(item, id)}
+                watch={item} seenId={item.seenId} onRead={id => markRead(item, id)}
                 onDetails={href => { panel.current?.hidePopover(); router.push(href); }} />
+              <WatchControls item={item} enabled={!!entries?.[0]} onChange={(active, device) => {
+                const config = active && item.alertAfter ? { deviceAlert: device }
+                  : watchSettings(active ? entries?.[0] : undefined, device);
+                writeSaved(parseSaved(readSaved()).map(row => sameRoute(row, item) ? { ...row, ...config } : row),
+                  active ? '알림 설정을 저장했습니다.' : '이 노선의 변경 알림을 껐습니다.');
+              }} />
             </div>
           );
         })}

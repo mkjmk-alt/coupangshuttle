@@ -111,6 +111,12 @@ assert.ok(returnWarnings.every(item => item.code === 'unverified-return-time'));
 assert.deepEqual(returnWarnings.map(item => item.stopIndex), [0, 1, 2, 3, 0, 1]);
 assert.match(returnWarnings[0].message, /1분 간격/);
 assert.match(returnWarnings[5].message, /00:00/);
+const distantStops = withTimes('11:50', '11:51', '11:52', '11:53').map((row, i) => ({
+  ...row, Latitude: i ? 37.4 : 37.1, Name: i ? '하차 정류장' : '출발 센터',
+}));
+const distantWarnings = collectQualityWarnings({ shifts: { '주간숏_(퇴근편도)': { 군자: distantStops } } });
+assert.equal(distantWarnings.length, 4);
+assert.ok(distantWarnings.every(item => item.code === 'unverified-return-time' && item.message.includes('20km')));
 const late = { ...regular, Time: '07:30' };
 const early = { ...regular, Time: '06:23' };
 const unconfirmed = { ...regular, Time: '' };

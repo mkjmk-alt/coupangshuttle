@@ -19,7 +19,7 @@ type Tracking = { preview: boolean; tracker: ReturnType<typeof createOfferTracke
 
 function Recommendation({ item, placement, preview, tracker }: Tracking & { item: Offer; placement: Placement }) {
   const link = useRef<HTMLAnchorElement>(null);
-  const { track, stats } = useSiteInsights();
+  const { track, stats, traffic } = useSiteInsights();
   const key = placement + ':' + item.id;
 
   useEffect(() => {
@@ -63,7 +63,9 @@ function Recommendation({ item, placement, preview, tracker }: Tracking & { item
       rel="sponsored noopener noreferrer"
       ref={link}
       onClick={() => {
-        if (stats) void track(tracker.click(key), key);
+        if (!stats) return;
+        void track(tracker.click(key), key);
+        traffic('affiliate');
       }}
     >
       {body}

@@ -23,6 +23,9 @@ const {
   kstDay, addDays, visitKind, summarize, rankOffers, featuredOffers, filterOffers, offerGroups,
   productInfo, periodSummary, createOfferTracker,
 } = await import('../utils/insights.ts');
+const {
+  classifyReferrer, advanceTraffic, restoreTraffic, readTrafficKey, trafficReport, orderedCounts, trafficCsv,
+} = await import('../utils/insightsTraffic.ts');
 hooks.deregister();
 
 const url = 'https://example.test';
@@ -128,6 +131,80 @@ test('Korean days and anonymous visits distinguish page, session and returning b
   assert.equal(visitKind(now + 60000, now), 'page');
   assert.equal(visitKind(now + 1800000, now), 'session');
   assert.equal(visitKind(now, now - 31 * 86400000), 'first');
+});
+
+test('traffic origin is a coarse allowlisted label, never a URL or keyword', () => {
+  const own = 'https://example.test';
+  for (const [referrer, source] of [
+    ['https://www.google.co.kr/search?q=test-private', 'google'],
+    ['https://www.google.com/', 'google'],
+    ['https://m.search.naver.com/search.naver?query=test-private', 'naver'],
+    ['https://search.naver.com/', 'naver'],
+    ['https://m.search.daum.net/', 'search'],
+    ['https://www.bing.com/search?q=test-private', 'search'],
+    ['https://duckduckgo.com/', 'search'],
+    ['https://www.google.com.example.org/', 'other'],
+    ['https://mail.google.com/', 'other'],
+    ['https://blog.naver.com/', 'other'],
+    ['https://notnaver.com/', 'other'],
+    ['https://example.test/centers/CODE', 'direct'],
+    ['not a url', 'direct'],
+    ['', 'direct'],
+  ]) {
+    const label = classifyReferrer(referrer, own);
+    assert.equal(label, source);
+    const displayed = advanceTraffic(null, Date.now(), label, 'detail');
+    assert.doesNotMatch(JSON.stringify(displayed), /private|example|https|query|CODE/);
+    assert.ok(displayed.keys.every((key) => readTrafficKey(key)));
+  }
+});
+
+test('one tab follows independent actions and the ordered path without counting repeat visits', () => {
+  const now = Date.parse('2026-12-21T10:00:00+09:00');
+  const day = kstDay(now);
+  const rows = [];
+  let visit = null;
+  function add(action, at = now, source = 'direct') {
+    const next = advanceTraffic(restoreTraffic(JSON.stringify(visit)), at, source, action);
+    visit = next.visit;
+    for (const key of next.keys) {
+      assert.ok(readTrafficKey(key));
+      rows.push({ day: kstDay(at), kind: 'traffic', key, count: 1 });
+    }
+    return next.keys;
+  }
+  assert.deepEqual(add(undefined, now, 'google'), ['google:entry']);
+  assert.deepEqual(add(undefined), []);
+  for (const stage of ['route', 'affiliate', 'detail', 'detail', 'map', 'map', 'stops', 'route', 'affiliate', 'affiliate']) add(stage);
+  const continuous = trafficReport(rows, day, day).totals.google;
+  assert.equal(continuous.visits, 1);
+  assert.deepEqual(continuous.reached, { detail: 1, map: 1, stops: 1, route: 1, affiliate: 1 });
+  assert.deepEqual(continuous.events, { detail: 2, map: 2, stops: 1, route: 2, affiliate: 3 });
+  assert.deepEqual(orderedCounts(continuous), [1, 1, 1, 1, 1]);
+  assert.equal(continuous.steps.map, 1);
+  assert.equal(continuous.steps.stops, 0);
+  assert.deepEqual(add('route', now + 30 * 60000), ['direct:entry', 'direct:route:first']);
+  assert.equal(visit.source, 'direct');
+  const beforeMidnight = Date.parse('2026-12-21T23:59:59+09:00');
+  add('detail', beforeMidnight, 'naver');
+  add('stops', beforeMidnight);
+  assert.deepEqual(add('affiliate', beforeMidnight + 1000), ['direct:entry', 'direct:affiliate:first']);
+  const report = trafficReport([...rows,
+    { day, kind: 'view', key: 'first', count: 50 },
+    { day, kind: 'traffic', key: 'other-unknown:entry', count: 20 },
+  ], day, addDays(day, 1));
+  assert.deepEqual(orderedCounts(report.totals.naver), [1, 1, 1, 0, 0]);
+  assert.deepEqual(orderedCounts(report.totals.all), [4, 2, 2, 1, 1]);
+  assert.equal(report.days.get(day).all.visits, 3);
+  assert.equal(report.days.get(addDays(day, 1)).direct.events.affiliate, 1);
+  const csv = trafficCsv(report);
+  assert.equal(csv.length, 11);
+  assert.ok(csv.every((line) => line.length === csv[0].length));
+  assert.deepEqual(csv[1], [day, '구글', 1, 1, 1, 1, 1, 1, 2, 2, 1, 2, 3, 1, 1, 1, 1]);
+  assert.equal(restoreTraffic('invalid'), null);
+  assert.equal(restoreTraffic(JSON.stringify({ ...visit, seen: ['private'] })), null);
+  assert.equal(restoreTraffic(JSON.stringify({ ...visit, source: 'https://example.org/' })), null);
+  assert.deepEqual(restoreTraffic(JSON.stringify({ ...visit, extra: 'unwanted' })), visit);
 });
 
 test('only valid events, separate private settings and real amounts, no writes without auth', async (t) => {
@@ -248,6 +325,13 @@ test('only valid events, separate private settings and real amounts, no writes w
   for (const bad of [
     { kind: 'center', key: 'INVENTED' },
     { kind: 'view', key: 'user@example.org' },
+    { kind: 'traffic', key: 'https://www.google.com:entry' },
+    { kind: 'traffic', key: 'google:entry', route: 'private' },
+    { kind: 'traffic', key: 'google:entry:extra' },
+    { kind: 'traffic', key: 'google:detail:repeat:step' },
+    { kind: 'traffic', key: 'naver:route:first:step:extra' },
+    { kind: 'traffic', key: 'other:private:first' },
+    { kind: 'traffic', key: 'constructor:entry' },
     { kind: 'click', key: 'https://example.org' },
     { kind: 'click', key: 'toString' },
     { kind: 'click', key: 'featured:toString' },
@@ -350,6 +434,16 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal(measured.firstClicks, 1);
   assert.equal(measured.placements.featured.clicks, 2);
   assert.equal(measured.placements.catalog.impressions, 1);
+  for (const key of ['naver:entry', 'naver:detail:first:step', 'naver:map:first:step',
+    'naver:route:first:step', 'naver:affiliate:first:step', 'naver:affiliate:repeat']) {
+    assert.equal((await send({ kind: 'traffic', key })).status, 204, key);
+  }
+  const tracked = await (await read()).json();
+  const traffic = trafficReport(tracked.rows, tracked.from, tracked.to).totals;
+  assert.deepEqual(orderedCounts(traffic.naver), [1, 1, 1, 1, 1]);
+  assert.equal(traffic.naver.events.affiliate, 2);
+  assert.equal(traffic.naver.reached.affiliate, 1);
+  assert.deepEqual(summarize(tracked.rows, []), measured, 'source breakdown does not change legacy metrics');
   assert.equal((await save({ income: { ...day, partners: 0 }, revision: result.income[0].revision })).status, 200);
   assert.equal((await (await read()).json()).income[0].partners, 0);
   const settingsAfter = result.settings;

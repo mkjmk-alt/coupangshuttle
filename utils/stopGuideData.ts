@@ -23,6 +23,7 @@ export type GuideShuttleData = Record<string, GuideCenterCard>;
 
 export interface GuideStop extends GuideStopRecord {
   timeNeedsCheck?: boolean;
+  sourceDeparture?: string;
   shift: string;
   route: string;
   routeIndex: number;
@@ -56,11 +57,15 @@ export function getLocationWarning(stop: { Remarks?: string; Info?: string }) {
   return note.startsWith('위치 확인 필요') ? note : '';
 }
 
-export function getTimetableNotice(stops: { route?: string; Remarks?: string; Info?: string; timeNeedsCheck?: boolean }[]) {
+export function getTimetableNotice(stops: { route?: string; Remarks?: string; Info?: string; timeNeedsCheck?: boolean; sourceDeparture?: string }[]) {
   const notices = new Set<string>();
+  if (stops.some(stop => stop.sourceDeparture)) {
+    notices.add('하차 시각이 모두 1분 간격으로 등록돼 있습니다. 센터 출발 원문은 참고용이며 실제 퇴근 시각은 센터 공지에서 확인해 주세요.');
+  } else if (stops.some(stop => stop.timeNeedsCheck)) {
+    notices.add('미확인으로 표시된 퇴근 시각은 센터 공지에서 확인해 주세요.');
+  }
   for (const stop of stops) {
     const note = stop.Remarks || stop.Info || '';
-    if (stop.timeNeedsCheck) notices.add('미확인으로 표시된 퇴근 시각은 센터 공지에서 확인해 주세요.');
     if (getLocationWarning(stop)) notices.add('하차 위치 확인 필요 · 실제 하차 지점은 센터 공지에서 확인해 주세요.');
     if (note.startsWith('운행 확인 필요')) notices.add('운행 확인 필요 · 시각과 위치가 불완전합니다.');
     if (/운행\s*예정/.test(stop.route || '') || note.startsWith('운행 예정')) {

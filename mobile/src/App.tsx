@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Icon, type IconName } from './Icon';
 import { RoutePicker, Search, Sheet } from './RoutePicker';
@@ -7,6 +7,9 @@ import { Timetable, TimetablePanel, StopSheet, filterStops } from './Timetable';
 import { shuttleCoordinates } from './services/mapProvider.mjs';
 import { displayName, locationFailureMessage, resolveSavedRoutes, restoreSavedRoutes, routeKey, stopNotice } from './services/routeView.mjs';
 import { useShuttleData, hasRoute } from './services/useShuttleData';
+import { RouteAlertBanner, useRouteAlerts, WatchControls, clearAlertDeliveries } from '../../shared/RouteAlerts';
+import { watchSettings } from '../../shared/alertSummary.mjs';
+import { deviceAlerts, onAlertTap } from './services/routeAlerts';
 import { useRouteChanges, SavedChanges } from '../../shared/SavedChanges';
 import { BoardingFinder } from '../../shared/BoardingFinder';
 import { passengerStops } from '../../shared/passengerStops.mjs';
@@ -102,8 +105,10 @@ export default function App() {
   const mapActive = activeTab === 'map' && (!!centerCode || comparing);
   const savedRoutes = useMemo(() => resolveSavedRoutes(index, savedRoutesState?.routes ?? []), [index, savedRoutesState]);
 
-  const savedChanges = useRouteChanges(!!savedRoutes.length && (activeTab === 'saved' ||
-    (activeTab === 'map' && !mapActive)), DATA_BASE_URL);
+  const watching = savedRoutes.some(item => !!item.alertAfter);
+  const savedChanges = useRouteChanges(watching || (!!savedRoutes.length && (activeTab === 'saved' ||
+    (activeTab === 'map' && !mapActive))), DATA_BASE_URL, watching);
+  const routeAlerts = useRouteAlerts(savedChanges, savedRoutes, deviceAlerts);
 
   useEffect(() => {
     let cancelled = false;
@@ -334,13 +339,16 @@ export default function App() {
     }
   };
 
+  const refreshChanges = () => window.dispatchEvent(new Event('shuttle:refresh-changes'));
   const refresh = () => {
+    refreshChanges();
     setMessage('자료를 새로 확인하고 있습니다.');
     reload();
     resetNearby();
   };
 
   const go = (tab: TabId) => {
+    if (tab === 'saved') refreshChanges();
     setMapSheet(null);
     resetNearby();
     setEditing(false);
@@ -349,6 +357,15 @@ export default function App() {
     if (tab === activeTab) window.scrollTo({ top: 0, behavior: 'instant' });
     setActiveTab(tab);
   };
+  const openFromAlert = useEffectEvent(() => go('saved'));
+  useEffect(() => {
+    const listener = onAlertTap(() => openFromAlert());
+    const resume = CapacitorApp.addListener('resume', refreshChanges);
+    return () => {
+      void listener.then(handle => handle?.remove());
+      void resume.then(handle => handle.remove());
+    };
+  }, []);
   const single = !comparing && Boolean(selected.route && selected.shift);
   const isSaved = savedRoutes.some(item => item.id === routeKey(selected));
   const inCompare = compareList.some(item => item.id === routeKey(selected));
@@ -429,8 +446,14 @@ export default function App() {
         {!editing && <Icon name="right" />}
       </button>
       {!editing && !check && <SavedChanges entries={savedChanges} center={item.centerCode} shift={item.shift}
-        route={item.route} seenId={item.seenId} onRead={id => markRead(item, id)}
+        route={item.route} watch={item} seenId={item.seenId} onRead={id => markRead(item, id)}
         onDetails={href => openExternal(WEB_BASE_URL + href)} />}
+      {!editing && (!check || item.alertAfter) && <WatchControls driver={deviceAlerts} item={item}
+        enabled={!!savedChanges?.[0] && !check} onChange={(active, device) => {
+          const config = active && item.alertAfter ? { deviceAlert: device }
+            : watchSettings(active ? savedChanges?.[0] : undefined, device);
+          updateSavedRoutes(current => current.map(row => row.id === item.id ? { ...row, ...config } : row));
+        }} />}
       {editing && <div className="reorder">
         <button aria-label={`${item.route} 위로 이동`} disabled={i === 0} onClick={() => moveSavedRoute(i, -1)}><Icon name="up" /></button>
         <button aria-label={`${item.route} 아래로 이동`} disabled={i === savedRoutes.length - 1} onClick={() => moveSavedRoute(i, 1)}><Icon name="down" /></button>
@@ -579,6 +602,8 @@ export default function App() {
               <button className="primary" onClick={() => go('map')}><Icon name="search" />노선 찾아보기</button>
             </div> : <>
               <p className="hint">{editing ? '화살표로 순서를 바꾸거나 휴지통을 눌러 삭제하세요.' : '노선을 누르면 지도와 시간표가 열립니다.'}</p>
+              {!!routeAlerts.count && <p role="status">새 변경 · {routeAlerts.text}</p>}
+              {routeAlerts.failed && <p role="alert">기기 알림을 보내지 못했습니다. 알림 권한을 확인하세요.</p>}
               {savedChanges === null && <p role="status">변경 이력을 불러오지 못했습니다. 센터 공지를 확인하세요.</p>}
               {savedCards()}
             </>}
@@ -589,6 +614,7 @@ export default function App() {
             try {
               await repository.clearAllCaches(Object.keys(index?.centers || {}));
               updateSavedRoutes(() => []);
+              clearAlertDeliveries();
               setMessage('저장한 자료를 삭제했습니다.');
             } catch { setMessage('일부 저장 자료를 삭제하지 못했습니다.'); }
           }} />}
@@ -604,9 +630,12 @@ export default function App() {
         }}
         onShare={stop => { setPicked([]); void shareSelection(stop); }} />}
       {message && mapSheet !== 'routes' && <div className="toast" role="status">{message}<button aria-label="안내 닫기" onClick={() => setMessage('')}><Icon name="close" /></button></div>}
+      {activeTab !== 'saved' && !message && !picked.length && !mapSheet &&
+        <RouteAlertBanner summary={routeAlerts} onOpen={() => go('saved')} />}
       <nav className="bottom-nav" aria-label="앱 메뉴">
         <div>{TABS.map(([tab, label, icon]) => <button key={tab} aria-current={activeTab === tab ? 'page' : undefined} onClick={() => go(tab)}>
-          <Icon name={icon} /><span>{label}</span>
+          <Icon name={icon} /><span>{label}{tab === 'saved' && !!routeAlerts.count &&
+            <b className="shuttle-alert-count" aria-label={`변경 ${routeAlerts.count}건`}>{routeAlerts.count}</b>}</span>
         </button>)}</div>
       </nav>
     </div>

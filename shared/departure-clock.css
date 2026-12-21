@@ -1,0 +1,10 @@
+.departure-clock { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; color:#536965; font-size:13px; line-height:1.5; margin:6px 0 10px; }
+.stop-guide-tools + .departure-clock, .card > .departure-clock, .route-timetable > .departure-clock { padding:0 16px; margin-block:8px; }
+.departure-clock > div { display:flex; gap:4px; }
+.departure-clock > div > button { min-width:56px; min-height:40px; border-radius:12px; padding:6px 10px; color:#305851; background:#f0f5f3; border:1px solid transparent; font-size:14px; line-height:1.4; font-weight:650; cursor:pointer; }
+.departure-clock > div > button[aria-pressed=true] { background:#006d5b; color:white; }
+.departure-remaining { display:block; width:fit-content; max-width:100%; padding:3px 8px; margin:4px 0; font-size:13px; font-weight:700; line-height:1.5; border-radius:8px; background:#e7f7f1; color:#006453; font-variant-numeric:tabular-nums; }
+.departure-remaining.past { background:#f0f3f3; color:#536460; font-weight:500; }
+.departure-remaining.soon, .departure-remaining.check { background:#fff2d8; color:#8c4709; }
+#map-timetable > .departure-clock { padding-inline:14px; }
+.stop-info .departure-clock { margin-top:10px; }

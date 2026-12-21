@@ -13,6 +13,9 @@ const META_PATH = path.join(process.cwd(), 'public', 'data', 'shuttle_meta.json'
 const SAFE_CODE = /^[A-Za-z0-9_-]+$/;
 
 export interface DataMetadata {
+  sourceRunId?: string;
+  sourceStartedAt?: string;
+  sourceSha256?: string;
   lastUpdated?: string;
   lastAutoDeploy?: string;
   lastManualChange?: string | null;
@@ -62,7 +65,7 @@ function getRegion(address: string): string {
 }
 
 export function getCenterDirectory(): CenterDirectoryItem[] {
-  const reviewedAt = readDataMetadata().lastUpdated ?? '';
+  const reviewedAt = readDataMetadata().sourceStartedAt ?? '';
 
   return getCenterCodes().flatMap((code) => {
     const data = readCenter(code);

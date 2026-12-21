@@ -1,8 +1,11 @@
+import { passengerNote, passengerStopName } from '../../shared/passengerStops.mjs';
+import { DepartureClock, DepartureRemaining } from '../../shared/DepartureClock';
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { DisplayStop } from './types';
 import { formatDistance } from './services/nearbyStops';
 import { displayName, matches, stopNotice, timetableSwipe } from './services/routeView.mjs';
-import { openDirections } from './services/device';
+import { getCurrentLocation, openDirections } from './services/device';
+import { StopDirections } from '../../shared/StopDirections';
 import { stopPhotoUrl } from './services/stopPhoto.mjs';
 import { shuttleCoordinates } from './services/mapProvider.mjs';
 import { Sheet } from './RoutePicker';
@@ -25,25 +28,28 @@ export function Timetable({ stops, onPick, showRoute = false, limit = 40 }: {
 }) {
   const [count, setCount] = useState(limit);
   return <>
-    <ol className={showRoute ? 'stop-list' : 'stop-list timeline'}>
-      {stops.slice(0, count).map((stop, index) => (
-        <li key={`${index}-${stop.Name}-${stop.Time}`} style={{ '--route-color': stop.color } as CSSProperties}>
-          <button onClick={() => onPick([stop])}>
-            <span className={stop.color ? "number colored" : "number"}>{stop.Order ?? index + 1}</span>
-            <span className="stop-name">
-              <strong>{stop.Name}</strong>
-              {showRoute && <small className="tag">{label(stop)}</small>}
-              <small>{stop.Address || '주소 미등록'}</small>
-              {(stopNotice(stop) || !shuttleCoordinates(stop.Latitude, stop.Longitude)) &&
-                <small className="warning">{stopNotice(stop) || '위치 확인 필요'}</small>}
-              {typeof stop.distanceMeters === 'number' && <small className="distance">{formatDistance(stop.distanceMeters)}</small>}
-            </span>
-            <time>{stop.Time || '미확인'}</time>
-            <Icon name="right" />
-          </button>
-        </li>
-      ))}
-    </ol>
+    <DepartureClock stops={stops}>
+      <ol className={showRoute ? 'stop-list' : 'stop-list timeline'}>
+        {stops.slice(0, count).map((stop, index) => (
+          <li key={`${index}-${stop.Name}-${stop.Time}`} style={{ '--route-color': stop.color } as CSSProperties}>
+            <button onClick={() => onPick([stop])}>
+              <span className={stop.color ? "number colored" : "number"}>{stop.Order ?? index + 1}</span>
+              <span className="stop-name">
+                <strong>{passengerStopName(stop)}</strong>
+                <DepartureRemaining stop={stop} />
+                {showRoute && <small className="tag">{label(stop)}</small>}
+                <small>{stop.Address || '주소 미등록'}</small>
+                {(stopNotice(stop) || !shuttleCoordinates(stop.Latitude, stop.Longitude)) &&
+                  <small className="warning">{stopNotice(stop) || '위치 확인 필요'}</small>}
+                {typeof stop.distanceMeters === 'number' && <small className="distance">{formatDistance(stop.distanceMeters)}</small>}
+              </span>
+              <time>{stop.Time || '미확인'}</time>
+              <Icon name="right" />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </DepartureClock>
     {stops.length > count && <button className="load-more" onClick={() => setCount(count + limit)}>
       정류장 더 보기 · {count} / {stops.length}<Icon name="chevron" />
     </button>}
@@ -106,18 +112,20 @@ export function StopSheet({ items, onDismiss, onSelect, onShare, onCopy, onRoute
   const stop = items[0];
   const photo = stopPhotoUrl(stop['Image URL']);
   const valid = shuttleCoordinates(stop.Latitude, stop.Longitude);
-  const note = stop.Remarks || stop.Info;
+  const note = passengerNote(stop);
   const diagnostic = note && /위치이상|좌표 없음|간격 너무 멂|현실 불가능한 속도|센터와 너무 멂/.test(note);
   return <Sheet title="정류장 상세" onDismiss={onDismiss}>
     <div className="sheet-scroll stop-info">
       <p className="tag">{label(stop)}</p>
-      <div className="line-title"><h3>{stop.Name}</h3><time>{stop.Time || '미확인'}</time></div>
+      <div className="line-title"><h3>{passengerStopName(stop)}</h3><time>{stop.Time || '미확인'}</time></div>
+      <DepartureClock stops={[stop]}><DepartureRemaining stop={stop} /></DepartureClock>
       <p>{stop.Address || '주소 미등록'}</p>
       {!valid && <p className="warning">위치를 확인할 수 없어요. {stop.Address ? '주소' : '정류장 이름'}로 지도를 검색한 뒤 센터 공지와 대조해 주세요.</p>}
       {diagnostic ? <details className="stop-note">
         <summary>{valid ? '탑승 위치 확인이 필요해요' : '위치 점검 내역'}</summary><p>{note}</p>
       </details> : note && <p className="stop-note">{note}</p>}
       <div className="stop-tools">
+        <StopDirections stop={stop} locate={getCurrentLocation} appName="com.mkjmkalt.logisticsshuttlemap" />
         {stop.Address && <button onClick={() => onCopy(stop)}><Icon name="copy" />주소 복사</button>}
         {stopNotice(stop) !== '운행 확인 필요' &&
           <button onClick={() => openDirections(stop)}><Icon name="external" />{valid ? (stopNotice(stop) ? '참고 위치 보기' : '지도 열기') : '지도 검색'}</button>}

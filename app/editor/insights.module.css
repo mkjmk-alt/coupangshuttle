@@ -70,6 +70,24 @@
 .rank li > div:last-child { margin-top: 6px; background: var(--soft-line); }
 .rank i { display: block; height: 5px; background: var(--primary); border-radius: 5px; }
 .scroll { overflow-x: auto; }
+.journey {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px;
+  list-style: none; padding: 0; margin: 0;
+}
+.journey li {
+  display: grid; align-content: space-between; gap: 5px; padding: 14px;
+  border-radius: 12px; background: var(--paper); font-size: 14px;
+}
+.journey strong { font-size: 21px; color: var(--primary-dark); }
+.trafficDays { min-width: 0; }
+.trafficDays summary { padding: 10px 0; cursor: pointer; color: var(--primary-dark); font-weight: 650; }
+.trafficDays .scroll { max-height: 350px; }
+.trafficDays thead th { position: sticky; top: 0; }
+@media (max-width: 760px) {
+  .journey li { grid-template-columns: 1fr auto 110px; align-items: center; gap: 8px; padding: 10px; }
+  .journey { grid-template-columns: minmax(0, 1fr); }
+  .journey small { text-align: right; }
+}
 .scroll table { width: 100%; font-size: 15px; white-space: nowrap; }
 .periodTable time { white-space: nowrap; }
 .scroll :is(th,td) { padding: 12px 10px; text-align: right; border-bottom: 1px solid var(--soft-line); }

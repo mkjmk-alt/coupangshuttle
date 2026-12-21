@@ -9,6 +9,10 @@ import {
   type Report,
   type DailyIncome,
 } from '@/utils/insights';
+import {
+  actionKeys, orderedCounts, sourceKeys, trafficActions, trafficCsv, trafficReport, trafficSources,
+  type TrafficCounts, type TrafficSource,
+} from '@/utils/insightsTraffic';
 import { formatCenterName, matchesCenterSearch } from '@/utils/centerDisplay';
 import type { ShuttleData } from './types';
 import styles from './insights.module.css';
@@ -91,14 +95,125 @@ function download(report: Report) {
       s.placements.catalog.firstClicks,
     ]),
   ];
+  downloadCsv(lines, 'shuttle-' + report.from + '-' + report.to);
+}
+
+function downloadCsv(lines: (string | number | null | undefined)[][], name: string) {
   const file = new Blob(['\uFEFF', lines.map((row) => row.join(',')).join('\r\n')], {
     type: 'text/csv;charset=utf-8',
   });
   const link = document.createElement('a');
-  link.download = 'shuttle-' + report.from + '-' + report.to + '.csv';
+  link.download = name + '.csv';
   link.href = URL.createObjectURL(file);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+const trafficUnits = {
+  reached: '행동별 방문 수',
+  events: '총 행동 횟수',
+  steps: '순차 도달 방문 수',
+};
+type TrafficUnit = keyof typeof trafficUnits;
+
+function TrafficTable({ title, heading, rows, unit }: {
+  title: string;
+  heading: string;
+  rows: [string, TrafficCounts][];
+  unit: TrafficUnit;
+}) {
+  return (
+    <div className={styles.scroll} tabIndex={0} role="region" aria-label={title}>
+      <table>
+        <thead>
+          <tr>
+            <th>{heading}</th>
+            <th>탭 방문</th>
+            {actionKeys.map((key) => <th key={key}>{trafficActions[key]}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([name, counts]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{number(counts.visits)}</td>
+              {actionKeys.map((key) => <td key={key}>{number(counts[unit][key])}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TrafficPanel({ report }: { report: Report }) {
+  const [unit, setUnit] = useState<TrafficUnit>('reached');
+  const [source, setSource] = useState<TrafficSource | 'all'>('all');
+  const data = trafficReport(report.rows, report.from, report.to);
+  const { totals, days } = data;
+  const steps = orderedCounts(totals[source]);
+  const labels = ['탭 방문', '센터 상세', '지도·정류장 이동', '노선 조회', '제휴 클릭'];
+  const sources = { all: '모든 유입 경로', ...trafficSources };
+  return (
+    <section className={styles.card}>
+      <div className={styles.between}>
+        <h2>유입 경로별 방문과 행동</h2>
+        <button type="button" onClick={() => downloadCsv(trafficCsv(data), 'shuttle-traffic-' + report.from + '-' + report.to)}>
+          유입 경로별 일별 CSV
+        </button>
+      </div>
+      <p>
+        통계에 동의한 탭에서 첫 방문의 참조 사이트로 유입 경로를 추정합니다. 검색어와 주소는 저장하지 않습니다.
+        참조 정보가 없으면 직접·출처 미확인에 포함합니다. 탭별 집계라 위의 브라우저 방문 수와 다를 수 있습니다.
+      </p>
+      <div className={styles.between}>
+        <div className={styles.actions} role="group" aria-label="경로별 행동 집계 방식">
+          {(Object.keys(trafficUnits) as TrafficUnit[]).map((key) => (
+            <button type="button" key={key} aria-pressed={unit === key} onClick={() => setUnit(key)}>{trafficUnits[key]}</button>
+          ))}
+        </div>
+        <small>
+          {unit === 'reached' && '행동마다 한 방문에 한 번씩 집계'}
+          {unit === 'events' && '같은 방문에서 반복한 행동도 집계'}
+          {unit === 'steps' && '센터 상세에서 지도와 정류장 중 먼저 누른 곳만 이동으로 집계'}
+        </small>
+      </div>
+      {!totals.all.visits && <p className={styles.empty}>이 기간에는 유입 경로별 방문 기록이 없습니다. 이전 통계에서 유입 경로를 복원할 수 없습니다.</p>}
+      <TrafficTable title="유입 경로별 행동" heading="유입 경로" unit={unit}
+        rows={[...sourceKeys.map((key): [string, TrafficCounts] => [trafficSources[key], totals[key]]), ['합계', totals.all]]} />
+      <p>
+        지도·정류장 이동은 센터 상세에서 해당 링크를 누른 경우입니다. 노선 조회는 지도나 정류장 화면에 실제 노선 결과가 나온 경우입니다.
+        {unit === 'steps'
+          ? '순서대로 진행한 방문만 집계합니다. 아래 단계별 방문 수에서 지도와 정류장 이동을 합산합니다.'
+          : '다른 단계를 거치지 않고 바로 조회한 방문도 이 표에 포함됩니다.'}
+      </p>
+      <div className={styles.between}>
+        <strong>순서대로 도달한 방문과 일별 기록</strong>
+        <select aria-label="단계와 일별 기록의 유입 경로" value={source}
+          onChange={(event) => setSource(event.target.value as typeof source)}>
+          {Object.entries(sources).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+        </select>
+      </div>
+      <ol className={styles.journey} aria-label={sources[source] + ' 순차 도달 방문 수'}>
+        {steps.map((count, index) => (
+          <li key={labels[index]}>
+            <span>{labels[index]}</span>
+            <strong>{number(count)}</strong>
+            <small>{index === 0 ? '시작' : '직전 대비 ' + (count > steps[index - 1] ? '—' : percent(count, steps[index - 1]))}</small>
+          </li>
+        ))}
+      </ol>
+      <p>
+        위 단계는 한 방문에서 앞 단계부터 순서대로 진행한 경우만 한 번씩 셉니다. 지도와 정류장을 모두 눌러도 이동은 한 번입니다.
+        한국 날짜가 바뀌거나 조회·이동·제휴 클릭 없이 30분이 지나면 새 방문으로 셉니다.
+      </p>
+      <details className={styles.trafficDays}>
+        <summary>일별 기록 · {sources[source]} · {trafficUnits[unit]}</summary>
+        <TrafficTable title={sources[source] + ' 일별 행동'} heading="날짜" unit={unit}
+          rows={Array.from(days, ([day, daily]) => [day, daily[source]])} />
+      </details>
+    </section>
+  );
 }
 
 function Summary({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -304,6 +419,7 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
         <DailyChart report={report} />
         <CenterRank counts={s.centers} centers={centers} />
       </div>
+      <TrafficPanel report={report} />
       <PeriodComparison report={report} />
       <section className={styles.card}>
         <div className={styles.between}>

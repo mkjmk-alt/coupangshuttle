@@ -10,6 +10,9 @@ import { PUBLISHER } from '@/utils/insights';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const naverVerification = process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION?.trim();
+
 export const metadata: Metadata = {
   icons: { apple: { url: '/apple-icon.png', sizes: '180x180', type: 'image/png' } },
   metadataBase: new URL(SITE_URL),
@@ -24,6 +27,8 @@ export const metadata: Metadata = {
   },
   other: {
     'google-adsense-account': PUBLISHER,
+    ...(googleVerification && { 'google-site-verification': googleVerification }),
+    ...(naverVerification && { 'naver-site-verification': naverVerification }),
   },
 };
 

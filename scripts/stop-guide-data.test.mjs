@@ -77,6 +77,15 @@ const midnight = getGuideStops(repeated, 'TST1', shift, '검암');
 assert.ok(midnight.every(stop => stop.timeNeedsCheck && !stop.Time));
 assert.match(getTimetableNotice(midnight), /퇴근 시각/);
 assert.doesNotMatch(getTimetableNotice(midnight), /1분 간격/);
+const distant = minuteRows.map((stop, i) => ({
+  ...stop, Name: i ? stop.Name : '쿠팡 HOB1센터', Time: '23:5' + i,
+  Latitude: i ? 37.4 : 37.1, Longitude: 127,
+}));
+const late = { TST1: { shifts: { [shift]: { 수원: distant } } } };
+const lateStops = getGuideStops(late, 'TST1', shift, '수원');
+assert.equal(lateStops[0].sourceDeparture, '23:50');
+assert.ok(lateStops.every(stop => stop.timeNeedsCheck && !stop.Time));
+assert.match(getTimetableNotice(lateStops), /센터 출발 원문.*센터 공지/);
 assert.equal(minuteRows[0].Time, '00:01');
 assert.equal(minuteRows[0].Remarks, '참고 위치 · 역 기준');
 minuteRows[3].Time = '00:10';

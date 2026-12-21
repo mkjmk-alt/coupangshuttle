@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { useId, useState } from 'react';
 import { getCenterRouteUrl, normalizeCenterSearch } from '@/utils/centerDisplay';
 import ShuttleIcon from './ShuttleIcon';
+import { useSiteInsights, useTrafficView } from './SiteInsights';
 
 interface Timetable {
   route: string;
+  sourceDeparture?: string;
   notice: string;
   hasMap: boolean;
   stops: { name: string; address: string; time: string; locationWarning?: string }[];
@@ -26,8 +28,9 @@ function StopName({ name }: { name: string }) {
 function RouteTimetable({ code, shift, timetable, single, open, onToggle }: {
   code: string; shift: string; timetable: Timetable; single: boolean; open: boolean; onToggle: () => void;
 }) {
-  const { route, notice, hasMap, stops } = timetable;
+  const { route, notice, hasMap, stops, sourceDeparture } = timetable;
   const panelId = useId();
+  const { traffic } = useSiteInsights();
   const returnTrip = /퇴근\s*(?:편도|만\s*운행|노선|-센터환승)/.test(`${shift} · ${route}`);
   const title = `${route}${route.endsWith('노선') ? '' : ' 노선'} 시간표`;
 
@@ -46,6 +49,7 @@ function RouteTimetable({ code, shift, timetable, single, open, onToggle }: {
       <div className="center-timetable-meta">
         <span>{returnTrip ? '퇴근 셔틀' : '운행 순서'} · 정류장 {stops.length}곳</span>
         <Link className="center-route-link" href={getCenterRouteUrl(code, shift, route)}
+          onClick={() => traffic('stops')}
           prefetch={false} aria-label={`${shift} ${route} 정류장 상세 보기`}>정류장 상세 보기</Link>
       </div>
       <div id={panelId} hidden={!open}>
@@ -56,10 +60,17 @@ function RouteTimetable({ code, shift, timetable, single, open, onToggle }: {
               <ol className="center-timeline">
                 {stops.map(({ time, name, address, locationWarning }, index) => (
                   <li key={index}>
-                    {time ? <time dateTime={time}>{time}</time> : <span className="center-time-missing">미확인</span>}
+                    {time ? <time dateTime={time}>{time}</time> : (
+                      <span className="center-time-missing">{sourceDeparture ? '확인 필요' : '미확인'}</span>
+                    )}
                     <div>
                       <b><StopName name={name} /></b>
-                      <small>{address}</small>
+                      <small>
+                        {sourceDeparture && index === 0 && (
+                          <><strong>센터 출발 원문 {sourceDeparture} · 공지 확인</strong><br /></>
+                        )}
+                        {address}
+                      </small>
                       {locationWarning && (
                         <div className="center-location-warning" role="note">
                           {locationWarning}{' '}
@@ -75,6 +86,7 @@ function RouteTimetable({ code, shift, timetable, single, open, onToggle }: {
             ) : <p>등록된 정류장이 없습니다.</p>}
             {hasMap && (
               <Link className="center-map-link" prefetch={false}
+                onClick={() => traffic('map')}
                 href={`/?${new URLSearchParams({ center: code, shift, route })}#route-results`}>
                 <ShuttleIcon name="map" />
                 {returnTrip || notice ? '지도에서 정류장 보기' : '지도에서 탑승 위치 보기'}
@@ -89,6 +101,8 @@ function RouteTimetable({ code, shift, timetable, single, open, onToggle }: {
 }
 
 export default function CenterShiftRoutes({ code, shifts }: { code: string; shifts: ShiftRoutes[] }) {
+  useTrafficView('detail', code);
+  const { traffic } = useSiteInsights();
   const [choice, setChoice] = useState(shifts[0]?.shift ?? '');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string[] | null>(null);
@@ -125,7 +139,7 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
           <div className="center-route-search">
             <input type="search" className="premium-input" aria-label="노선명 검색" placeholder="노선명 검색"
               value={query} onChange={(event) => { setQuery(event.target.value); setExpanded(null); }} />
-            <Link href={getCenterRouteUrl(code, 'all', 'all')}>정류장명으로 찾기</Link>
+            <Link href={getCenterRouteUrl(code, 'all', 'all')} onClick={() => traffic('stops')}>정류장명으로 찾기</Link>
           </div>
           <p className="center-route-count" aria-live="polite">{selected.shift} 노선 {routes.length}개</p>
         </>
@@ -137,7 +151,8 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
           onToggle={() => toggleRoute(timetable.route)} />
       )) : <p>{filter ? '일치하는 노선이 없습니다.' : '이 근무조에는 등록된 노선이 없습니다.'}</p>}
       <div className="center-detail-actions">
-        <Link href={getCenterRouteUrl(code, selected.shift, activeRoute ?? 'all')} prefetch={false}>
+        <Link href={getCenterRouteUrl(code, selected.shift, activeRoute ?? 'all')} prefetch={false}
+          onClick={() => traffic('stops')}>
           {activeRoute ?? `${selected.shift} 전체`} 정류장 조회
         </Link>
       </div>

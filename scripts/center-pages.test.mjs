@@ -50,6 +50,9 @@ assert.match(routes, /정류장 상세 보기/);
 assert.match(routes, /노선명 검색/);
 assert.match(routes, /#route-results/);
 assert.match(routes, /미확인/);
+assert.match(routes, /센터 출발 원문/);
+assert.match(routes, /확인 필요/);
+assert.match(detailPage, /sourceStartedAt/);
 assert.match(routes, /center-location-warning/);
 assert.match(routes, /#report/);
 assert.match(routes, /getCenterRouteUrl\(code, selected.shift, activeRoute \?\? 'all'\)/);
@@ -68,8 +71,9 @@ if (process.argv.includes('--built')) {
     const rows = center.shifts?.[shift]?.[route];
     if (!rows) continue;
     const stops = passengerStops(shift, rows, route);
+    const missing = stops[0]?.sourceDeparture ? '확인 필요' : '미확인';
     const expectedTimes = stops.map(({ Time }) =>
-      parseTime(Time) === null ? '미확인' : Time.trim().padStart(5, '0'));
+      parseTime(Time) === null ? missing : Time.trim().padStart(5, '0'));
     const actualTimes = [...main.matchAll(/<(?:time dateTime="[^"]+"|span class="center-time-missing")>([^<]+)</gi)]
       .map(match => match[1]);
     assert.deepEqual(actualTimes, expectedTimes, `${code} 첫 노선의 시각 또는 순서 불일치`);

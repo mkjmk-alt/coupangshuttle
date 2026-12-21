@@ -64,6 +64,16 @@ for (const args of [['TEST', '오후조', '노선(퇴근 편도)'], ['TEST', '�
   assert.deepEqual(routeTimeChanges(...args, sequence, sequence.map(s => ({ ...s, Time: '23:30' }))), []);
 }
 assert.equal(routeTimeChanges(...route, midnight, sequence.slice(0, 2)).length, 1);
+const distant = sequence.map((s, index) => ({
+  ...s, Name: index ? s.Name : '쿠팡 센터', Order: index + 1, Longitude: 127,
+  Latitude: index ? 37.4 : 37.1, Time: '05:2' + index, Address: '주소',
+}));
+const fixed = distant.map((s, index) => ({
+  ...s, Name: index === 1 ? '수정 정류장' : s.Name, Time: ['04:50', '05:21', '05:24', '05:26'][index],
+}));
+for (const [a, b] of [[fixed, distant], [distant, fixed]]) {
+  assert.deepEqual(routeChanges('TST', '퇴근편도', '수원', a, b), { timeChanges: [], boardingChanges: [] });
+}
 const original = { ...stop('버스정류장 10m앞', '7:18'), Order: 2, Latitude: '36.989948' };
 const revised = { ...original, Name: '버스정류장 10m뒤', Time: '07:18', Order: '2', Latitude: '36.989853' };
 const boarding = {

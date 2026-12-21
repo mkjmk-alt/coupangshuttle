@@ -4,12 +4,21 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import SiteInsights, { LAST_VIEW, SURVEY_ANSWERED } from './SiteInsights';
+import { TRAFFIC_STORAGE } from '@/utils/insightsTraffic';
 
 type Choice = 'accepted' | 'rejected' | 'stats' | 'all';
 const STORAGE_KEY = 'csm_ad_consent_v1';
 const serverChoice = () => undefined;
 const hasAds = (choice?: Choice | null) => choice === 'accepted' || choice === 'all';
 const hasStats = (choice?: Choice | null) => choice === 'stats' || choice === 'all';
+
+function clearTraffic() {
+  try {
+    sessionStorage.removeItem(TRAFFIC_STORAGE);
+  } catch {
+    /* Browser storage unavailable. */
+  }
+}
 
 function readStoredChoice(): Choice | null {
   try {
@@ -23,6 +32,7 @@ function readStoredChoice(): Choice | null {
 function subscribe(notify: () => void) {
   const changed = (event: StorageEvent) => {
     if (event.key !== null && event.key !== STORAGE_KEY) return;
+    if (!hasStats(readStoredChoice())) clearTraffic();
     if (!hasAds(readStoredChoice()) && document.querySelector('script[data-shuttle-ad]')) {
       window.location.reload();
     } else notify();
@@ -49,7 +59,7 @@ function Preferences({ choice, save }: { choice: Choice | null; save: (choice: C
           <div className="consent-choices">
             <label>
               <input type="checkbox" checked={stats} onChange={(event) => setStats(event.target.checked)} />
-              방문·센터 조회·제휴·설문 통계
+              검색 유입·방문·노선 조회·제휴·설문 통계
             </label>
             <label>
               <input type="checkbox" checked={ads} onChange={(event) => setAds(event.target.checked)} />
@@ -83,12 +93,17 @@ export default function PrivacyConsent({ children }: { children: ReactNode }) {
   const admin = path === '/editor' || path.startsWith('/editor/');
 
   useEffect(() => {
+    if (choice !== undefined && !hasStats(choice)) clearTraffic();
+  }, [choice]);
+
+  useEffect(() => {
     const show = () => setOpen(true);
     window.addEventListener('csm:open-consent', show);
     return () => window.removeEventListener('csm:open-consent', show);
   }, []);
 
   function save(next: Choice) {
+    if (!hasStats(next)) clearTraffic();
     try {
       localStorage.setItem(STORAGE_KEY, next);
       setMemory(null);

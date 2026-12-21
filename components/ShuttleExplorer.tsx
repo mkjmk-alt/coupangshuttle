@@ -3,6 +3,8 @@
 import { useRef, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { DepartureClock, DepartureRemaining } from '../shared/DepartureClock';
+import { StopDirections } from '../shared/StopDirections';
 import { BoardingFinder } from '../shared/BoardingFinder';
 import { DataUpdatePill } from './DataFreshness';
 import ShuttleIcon from './ShuttleIcon';
@@ -14,11 +16,11 @@ import RouteShortcuts from './RouteShortcuts';
 import RouteSelect from './RouteSelect';
 import { getStopCoordinates, parseTime } from '../utils/dataSummary';
 import { compareShifts, getTimetableNotice, readMapSelection } from '../utils/stopGuideData';
-import { passengerStops } from '../shared/passengerStops.mjs';
+import { passengerStops, passengerStopName, passengerNote } from '../shared/passengerStops.mjs';
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
 import { AlertSurvey, LocalCoupon } from './CommuteOffers';
-import { useCenterView, useSiteInsights } from './SiteInsights';
+import { useRouteView, useCenterView, useSiteInsights } from './SiteInsights';
 
 const ROUTE_NOTICE =
   '노선과 운행 시각은 참고용이며 변경될 수 있습니다. 탑승 전 소속 센터의 최신 공식 공지를 확인해 주세요.';
@@ -40,6 +42,8 @@ interface Stop {
   Name: string;
   Time: string;
   Address: string;
+  timeNeedsCheck?: boolean;
+  sourceDeparture?: string;
   Info?: string;
   Remarks?: string;
 }
@@ -76,7 +80,7 @@ interface CompareItem {
   route: string;
 }
 
-export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) {
+export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { reviewedAt: string; sourceStartedAt?: string }) {
   const [data, setData] = useState<ShuttleData | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -353,6 +357,8 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     }
   }, [stats, compareMode, compareList.length, timetable.length, track]);
 
+  useRouteView(timetable.length && !centerLoading && !centerLoadError && (compareMode || selectedRoute)
+    ? JSON.stringify(compareMode ? compareList : [selectedFC, selectedShift, selectedRoute]) : '');
   const comparable = timetable.some(stop => parseTime(stop.Time) !== null);
   const notice = getTimetableNotice(timetable);
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
@@ -574,35 +580,39 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
               )}
             </div>
             {stopsForResults.length > 0 ? (
-              <ol className="route-timetable-list">
-                {timetable.map((stop) => (
-                  <li key={`${stop.fcCode}-${stop.shift}-${stop.route}-${stop.number}`}
-                    tabIndex={-1} id={`route-stop-${stop.number}`}
-                    className={focusedNumber === stop.number ? 'is-focused' : undefined}>
-                    <span className="route-stop-number" style={{ borderColor: focusedNumber === stop.number ? undefined : stop.color }}>{stop.number}</span>
-                    <span className="route-stop-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
-                    <div>
-                      <h3>{stop.Name}</h3>
-                      {(compareMode || !selectedShift) && (
-                        <p className="route-results-route-name">{compareMode && `${stop.fcName} · `}{stop.shift} · {stop.route}</p>
-                      )}
-                      {stop.Address && <p>{stop.Address}</p>}
-                      {(stop.Remarks || stop.Info) && <p className="stop-guide-note">{stop.Remarks || stop.Info}</p>}
-                      {stop.coordinates ? (
-                        <button type="button" className="route-focus" aria-pressed={focusedNumber === stop.number}
-                          aria-label={`${stop.number}번 ${stop.Name} 지도에서 보기`}
-                          onClick={() => focusOnMap(stop.number)} />
-                      ) : <p>위치 확인 필요</p>}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+              <DepartureClock stops={timetable}>
+                <ol className="route-timetable-list">
+                  {timetable.map((stop) => (
+                    <li key={`${stop.fcCode}-${stop.shift}-${stop.route}-${stop.number}`}
+                      tabIndex={-1} id={`route-stop-${stop.number}`}
+                      className={focusedNumber === stop.number ? 'is-focused' : undefined}>
+                      <span className="route-stop-number" style={{ borderColor: focusedNumber === stop.number ? undefined : stop.color }}>{stop.number}</span>
+                      <span className="route-stop-time">{parseTime(stop.Time) === null ? '미확인' : stop.Time}</span>
+                      <div>
+                        <h3>{passengerStopName(stop)}</h3>
+                        <DepartureRemaining stop={stop} />
+                        {(compareMode || !selectedShift) && (
+                          <p className="route-results-route-name">{compareMode && `${stop.fcName} · `}{stop.shift} · {stop.route}</p>
+                        )}
+                        {stop.Address && <p>{stop.Address}</p>}
+                        {passengerNote(stop) && <p className="stop-guide-note">{passengerNote(stop)}</p>}
+                        {stop.coordinates ? (
+                          <button type="button" className="route-focus" aria-pressed={focusedNumber === stop.number}
+                            aria-label={`${stop.number}번 ${stop.Name} 지도에서 보기`}
+                            onClick={() => focusOnMap(stop.number)} />
+                        ) : <p>위치 확인 필요</p>}
+                        <StopDirections stop={stop} />
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </DepartureClock>
             ) : <p className="route-no-stops">선택한 조건에 등록된 정류장이 없습니다.</p>}
           </section>
         </div>
       ) : null}
       <div className="route-source">
-        <DataUpdatePill reviewedAt={reviewedAt} />
+        <DataUpdatePill reviewedAt={reviewedAt} sourceStartedAt={sourceStartedAt} />
         <p>비공식 안내 · 탑승 전 센터의 최신 공지를 확인하세요.</p>
         {selectedFC && <a href={`${getCenterHomepage(selectedFC)}/shuttle`} target="_blank" rel="noopener noreferrer">
           센터 공식 셔틀 안내 <ShuttleIcon name="out" />

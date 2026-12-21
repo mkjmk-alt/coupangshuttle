@@ -1,4 +1,5 @@
 import { getRequestContext } from '@cloudflare/next-on-pages';
+import { readTrafficKey } from '@/utils/insightsTraffic';
 import {
   activeSponsor,
   addDays,
@@ -215,6 +216,9 @@ export function parseEvent(body: Record<string, unknown>) {
     Object.keys(body).every((k) => k === 'kind' || k === 'key')
   ) {
     switch (kind) {
+      case 'traffic':
+        if (readTrafficKey(key)) return { kind, key };
+        break;
       case 'view':
         if (['first', 'return', 'session', 'page'].includes(key)) return { kind, key };
         break;

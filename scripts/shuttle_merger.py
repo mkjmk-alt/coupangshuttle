@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import math
 from urllib.parse import quote
 import json
@@ -186,9 +187,15 @@ def _return_time_issue(shift, route, stops):
     times = [departure_minutes(stop) for stop in stops]
     if all(time == 0 for time in times):
         return True
-    if len(stops) < 4 or times[0] not in (0, 1):
+    start = times[0]
+    if len(stops) < 4 or start is None or any(
+            time != (start + index) % 1440 for index, time in enumerate(times)):
         return False
-    return all(time == i and i < 60 for i, time in enumerate(times, times[0]))
+    if start <= 1 and start + len(stops) <= 60:
+        return True
+    if '센터' not in str(stops[0].get('Name') or ''):
+        return False
+    return any(segment_km(coordinates(a), coordinates(b)) >= 20 for a, b in zip(stops, stops[1:]))
 
 
 def _clean(value):
@@ -471,14 +478,45 @@ def encoded(value, compact=False):
     return (json.dumps(value, ensure_ascii=False, allow_nan=False, **options) + "\n").encode("utf-8")
 
 
-def merge_data(candidate=None):
+def source_key(run_id):
+    """The optional suffix is an incrementing run number within a minute."""
+    if not isinstance(run_id, str) or not re.fullmatch(r'[0-9]{8}_[0-9]{4}(?:_[0-9]{2,})?', run_id):
+        raise ValueError('잘못된 추출 실행 ID입니다.')
+    started = datetime.datetime.strptime(run_id[:13], '%Y%m%d_%H%M')
+    return started, int(run_id[14:] or '0')
+
+
+def merge_data(candidate=None, *, source_run_id=None):
     base = load_json(BASE_FILE)
     source = Path(UPDATE_FILE).read_bytes() if candidate is None else candidate
     update = json.loads(source)
     manual = load_json(MANUAL_FILE)
     current = load_json(OUTPUT_FILE)
-    
+    metadata = load_json(META_FILE)
+    if not isinstance(metadata, dict):
+        raise ValueError('기존 원본 조회 기록을 확인할 수 없습니다.')
     validate_update(base, current, update)
+
+    previous_id = metadata.get('sourceRunId')
+    digest = hashlib.sha256(source).hexdigest()
+    if source_run_id is not None:
+        key = source_key(source_run_id)
+        if previous_id:
+            previous_key = source_key(previous_id)
+            if key < previous_key:
+                raise ValueError('이미 반영한 추출본보다 오래된 자료입니다.')
+            if key == previous_key:
+                if previous_id != source_run_id or metadata.get('sourceSha256') != digest:
+                    raise ValueError('같은 추출 실행 ID에 다른 원본이 등록되어 있습니다.')
+                return False
+        metadata.update(sourceRunId=source_run_id, sourceSha256=digest,
+                        sourceStartedAt=key[0].strftime('%Y-%m-%d %H:%M'))
+    elif previous_id:
+        # The standalone merger has no extraction manifest. Do not relabel
+        # a prior run, or let an unidentified input replace verified provenance.
+        if digest != metadata.get('sourceSha256'):
+            raise ValueError('새 원본은 추출 실행 기록을 확인하는 full_update.py로 반영해 주세요.')
+        return False
 
     final_data = {}
     
@@ -525,13 +563,12 @@ def merge_data(candidate=None):
             "shifts": final_shifts
         }
         
+    if source_run_id is None and current == final_data and base == update:
+        return False
     kst = datetime.timezone(datetime.timedelta(hours=9))
     timestamp = datetime.datetime.now(kst).strftime("%Y-%m-%d %H:%M")
 
     change_log = build_change_log(timestamp, current, final_data)
-    metadata = load_json(META_FILE)
-    if not isinstance(metadata, dict):
-        metadata = {}
     metadata["lastUpdated"] = timestamp
     metadata["lastAutoDeploy"] = timestamp
     metadata.setdefault("lastManualChange", None)
@@ -546,6 +583,8 @@ def merge_data(candidate=None):
         
     print(f"Merge successful! Saved to {OUTPUT_FILE}")
     print(f"Official baseline updated: {BASE_FILE}")
+    return True
 
 if __name__ == "__main__":
-    merge_data()
+    if not merge_data():
+        print("이미 반영한 자료입니다. 갱신 시각과 변경 기록을 유지합니다.")

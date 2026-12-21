@@ -68,6 +68,35 @@ async function merge(t, base, official, current) {
   return writes;
 }
 
+test('replaying an already applied official extraction leaves later corrections and timestamps untouched', async t => {
+  const official = center([first, second]);
+  const corrected = center([{ ...first, Time: '06:14' }, second]);
+  const writes = fakeRepository(t, {
+    'shuttle_base.json': official, 'shuttle_update.json': official,
+    'shuttle_manual.json': corrected, 'shuttle_data.json': corrected,
+  });
+  const response = await admin({ type: 'merge' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).unchanged, true);
+  assert.deepEqual(writes, {});
+});
+
+test('the manual merge timestamp cannot replace the verified source time', async t => {
+  const meta = {
+    sourceRunId: '20261219_1630', sourceStartedAt: '2026-12-19 16:30',
+    sourceSha256: 'b'.repeat(64), lastAutoDeploy: '2026-12-19 17:21',
+  };
+  const writes = fakeRepository(t, {
+    'shuttle_base.json': center([first]), 'shuttle_update.json': center([{ ...first, Time: '06:20' }]),
+    'shuttle_data.json': center([first]), 'shuttle_meta.json': meta,
+  });
+  assert.equal((await admin({ type: 'merge' })).status, 200);
+  const saved = JSON.parse(writes['shuttle_meta.json']);
+  for (const [key, value] of Object.entries(meta)) assert.equal(saved[key], value);
+  assert.ok(saved.lastManualChange);
+  assert.equal(saved.lastUpdated, saved.lastManualChange);
+});
+
 test('editor merge keeps the official departure sequence and preserves the corrected address', async t => {
   const newTime = { ...second, Time: '06:23' };
   const edited = { ...first, Time: '07:30', Address: '주소 보완' };

@@ -10,7 +10,7 @@ export const metadata = {
 };
 
 export default function Home() {
-  const { lastUpdated = '' } = readDataMetadata();
+  const { lastUpdated = '', sourceStartedAt = '' } = readDataMetadata();
 
   return (
     <main className="home-page">
@@ -19,7 +19,7 @@ export default function Home() {
         <h1>오늘의 <em>셔틀 노선</em></h1>
         <p>내가 탈 정류장과 탑승 시각을 확인해 보세요.</p>
       </header>
-      <ShuttleExplorer reviewedAt={lastUpdated} />
+      <ShuttleExplorer reviewedAt={lastUpdated} sourceStartedAt={sourceStartedAt} />
 
       <nav className="home-links" aria-label="셔틀 이용 바로가기">
         <Link href="/stops"><span className="guide-art art-stop" /><strong>정류장 안내</strong>주소와 탑승 시간 확인</Link>
@@ -61,8 +61,9 @@ export default function Home() {
             <details className="guide-item">
               <summary>데이터 업데이트 기준</summary>
               <p>
-                관리자가 확인한 추출 데이터를 반영합니다. 공식 공지와 홈페이지 반영 시점이
-                다를 수 있습니다.
+                원본 조회 시작은 전체 센터 자료를 수집하기 시작한 시각입니다.
+                데이터 최종 업데이트에는 수동으로 수정한 시각도 포함합니다.
+                실제 운행은 센터 공지를 확인하세요.
               </p>
             </details>
           </div>

@@ -1,5 +1,4 @@
 import hashlib
-import re
 from pathlib import Path
 import json
 import os
@@ -8,9 +7,9 @@ import sys
 from datetime import datetime
 
 if __package__:
-    from .shuttle_merger import merge_data
+    from .shuttle_merger import merge_data, source_key
 else:
-    from shuttle_merger import merge_data
+    from shuttle_merger import merge_data, source_key
 
 
 TARGET_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,8 +52,7 @@ def verified_input():
         if not fresh or fresh & empty or fresh | empty != set(state["catalog"]):
             raise UpdateError("전체 센터의 조회 결과를 확인할 수 없습니다.")
         name = state["folder"]
-        if not re.fullmatch(r"\d{8}_\d{4}(?:_\d{2,})?", name):
-            raise UpdateError("잘못된 추출 폴더 이름입니다.")
+        source_key(name)
         folder = root / name
         path = folder / f"shuttle_data_{name}.json"
         if folder.is_symlink() or path.is_symlink():
@@ -122,7 +120,9 @@ def main():
             raise UpdateError("자동 배포는 main 브랜치에서 실행해 주세요.")
         source_json, content = verified_input()
         print(f"Latest source: {source_json}", flush=True)
-        merge_data(content)
+        if not merge_data(content, source_run_id=source_json.parent.name):
+            # A success exit triggers an external Pages check even without a push.
+            raise UpdateError("이미 반영한 추출본입니다. 변경 이력과 갱신 시각을 유지하고 배포를 건너뜁니다.")
         last_updated = validate_metadata()
         print(f"Metadata timestamp: {last_updated}", flush=True)
 

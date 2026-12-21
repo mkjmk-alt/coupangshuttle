@@ -1,4 +1,5 @@
-import { returnTimeIssue } from '../shared/passengerStops.mjs';
+import { distanceKm, returnTimeIssue } from '../shared/passengerStops.mjs';
+export { distanceKm };
 
 export type RawStopRecord = Record<string, unknown>;
 
@@ -166,16 +167,6 @@ export function storedMapPoint(url: string | undefined) {
   return latitude === null || longitude === null ? null : { latitude, longitude };
 }
 
-type Point = { latitude: number; longitude: number };
-
-export function distanceKm(a: Point, b: Point) {
-  const rad = Math.PI / 180;
-  const value = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
-    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad)
-    * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
-}
-
 export function getSpeedInfo(previous: ReviewStop, stop: ReviewStop) {
   const first = parseTime(previous.Time);
   const second = parseTime(stop.Time);
@@ -234,7 +225,7 @@ export function getDataFreshness(
       status: 'unknown',
       reviewedAt,
       ageDays: null,
-      label: '데이터 확인일을 알 수 없습니다.',
+      label: '원본 조회 시작 시각을 알 수 없습니다. 탑승 전 센터 공지를 확인해 주세요.',
     };
   }
 
@@ -244,7 +235,7 @@ export function getDataFreshness(
       status: 'stale',
       reviewedAt,
       ageDays,
-      label: `마지막 확인 후 ${ageDays}일이 지나 재확인이 필요합니다.`,
+      label: `원본 조회를 시작한 지 ${ageDays}일이 지나 재확인이 필요합니다.`,
     };
   }
 
@@ -252,7 +243,7 @@ export function getDataFreshness(
     status: 'current',
     reviewedAt,
     ageDays,
-    label: '최근 확인된 데이터입니다. 탑승 전 공식 공지를 확인해 주세요.',
+    label: '최근 조회한 자료입니다. 탑승 전 공식 공지를 확인해 주세요.',
   };
 }
 
@@ -293,9 +284,11 @@ export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
         } else if (returnIssue) {
           warnings.push({
             code: 'unverified-return-time', shift, route, stopIndex: index,
-            message: returnIssue === 'all-midnight'
-              ? '모든 정류장이 00:00입니다. 퇴근 시각을 확인해 주세요.'
-              : '1분 간격으로 등록된 퇴근 시각을 확인해 주세요.',
+            message: {
+              'all-midnight': '모든 정류장이 00:00입니다. 퇴근 시각을 확인해 주세요.',
+              'minute-sequence': '1분 간격으로 등록된 퇴근 시각을 확인해 주세요.',
+              'distant-sequence': '1분 간격으로 등록된 노선에 20km 이상 떨어진 구간이 있습니다. 퇴근 시각을 확인해 주세요.',
+            }[returnIssue],
           });
         } else if (previousTime !== null && elapsedMinutes(previousTime, time) < 0) {
           warnings.push({ code: 'time-order', message: '같은 노선의 시간이 앞 정류장보다 빠릅니다.', shift, route, stopIndex: index });

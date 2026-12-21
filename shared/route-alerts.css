@@ -1,0 +1,16 @@
+.route-alert-banner { position: fixed; z-index: 1050; bottom: calc(88px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); width:min(390px, 92vw); padding:5px 9px 5px 14px; display:flex; align-items:center; gap:6px; border-radius:16px; box-shadow:0 5px 24px #12393733; color:white; background:#075f51; }
+.route-alert-banner button { background:transparent; border:none; color:inherit; font-size:21px; min-height:44px; min-width:40px; cursor:pointer; }
+.route-alert-banner button:first-child { flex:1; font-size:14px; display:grid; text-align:left; gap:2px; padding:7px; justify-content:start; }
+.route-alert-banner span { font-size:13px; color:#d6faf0; }
+.route-watch { width:100%; padding:3px 0 12px; }
+.route-watch > div { display:flex; flex-wrap:wrap; gap:7px; }
+.route-watch > div button { min-height:40px; padding:6px 10px; border:1px solid #b6d7ce; border-radius:11px; font-size:13px; font-weight:700; color:#136454; background:white; cursor:pointer; }
+.route-watch > div button[aria-pressed=true] { background:#e1f5ee; color:#005946; }
+.route-watch > div button:disabled { color:#627570; background:#f0f3f2; }
+.route-watch small { display:block; font-size:13px; color:#4a6862; margin-top:6px; line-height:1.5; }
+.saved-item:has(.route-watch) { flex-wrap:wrap; }
+.bottom-nav .shuttle-alert-count { margin-left:3px; }
+.saved-item .route-watch { flex-basis:100%; padding-inline:15px; }
+.shuttle-alert-count { background:#a3361c; color:white; min-width:18px; padding:1px 5px; border-radius:12px; text-align:center; font-size:12px; }
+#saved-routes .route-alert-status { font-size:14px; font-weight:650; color:#006451; }
+@media (min-width:981px) { .route-alert-banner { bottom:26px; } }

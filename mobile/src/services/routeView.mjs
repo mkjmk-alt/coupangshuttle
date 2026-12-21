@@ -61,6 +61,11 @@ export function restoreSavedRoutes(raw) {
       id, centerCode: item.centerCode, shift: item.shift, route: item.route,
       centerName: typeof item.centerName === 'string' && item.centerName.trim() ? item.centerName : item.centerCode,
       savedAt: typeof item.savedAt === 'string' ? item.savedAt : '',
+      ...(typeof item.alertAfter === 'string' && item.alertAfter ? {
+        alertAfter: item.alertAfter,
+        alertSince: typeof item.alertSince === 'string' ? item.alertSince : '',
+        deviceAlert: item.deviceAlert === true,
+      } : {}),
       ...(typeof item.seenId === 'string' && item.seenId ? { seenId: item.seenId } : {}),
     });
   }

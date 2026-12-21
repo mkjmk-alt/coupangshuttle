@@ -14,7 +14,8 @@ function historyStops(shift: string, route: string, stops: Record<string, unknow
   const schedule = passengerStops(shift, stops.map(stop => {
     const order = String(stop.Order ?? '').trim();
     return {
-      name: clean(stop.Name), Time: clock(stop.Time), address: clean(stop.Address),
+      Name: clean(stop.Name), Time: clock(stop.Time), address: clean(stop.Address),
+      Latitude: stop.Latitude, Longitude: stop.Longitude,
       order: /^\d{1,15}$/.test(order) ? Number(order) : 0,
       timeNeedsCheck: Boolean(stop.timeNeedsCheck),
     };
@@ -23,10 +24,10 @@ function historyStops(shift: string, route: string, stops: Record<string, unknow
   const byName = new Map<string, Row | null>();
   const byOrder = new Map<number, Row | null>();
   for (const stop of schedule) {
-    const usable = stop.Time && !stop.timeNeedsCheck && stop.name && !/^\d+$/.test(stop.name) ? stop : null;
+    const usable = stop.Time && !stop.timeNeedsCheck && stop.Name && !/^\d+$/.test(stop.Name) ? stop : null;
     if (stop.order) byOrder.set(stop.order, byOrder.has(stop.order) ? null : usable);
-    if (!stop.name || /^\d+$/.test(stop.name)) continue;
-    byName.set(stop.name, byName.has(stop.name) ? null : usable);
+    if (!stop.Name || /^\d+$/.test(stop.Name)) continue;
+    byName.set(stop.Name, byName.has(stop.Name) ? null : usable);
   }
   return { byName, byOrder };
 }
@@ -46,8 +47,8 @@ export function routeChanges(fc: string, shift: string, route: string,
   for (const [order, stop] of next.byOrder) {
     const old = prior.byOrder.get(order);
     if (old && stop && stop.address && old.address === stop.address && old.Time === stop.Time
-        && old.name.replace(/\s/g, '') !== stop.name.replace(/\s/g, '')) {
-      boardingChanges.push({ fc, shift, route, order, time: stop.Time, previous: old.name, current: stop.name });
+        && old.Name.replace(/\s/g, '') !== stop.Name.replace(/\s/g, '')) {
+      boardingChanges.push({ fc, shift, route, order, time: stop.Time, previous: old.Name, current: stop.Name });
     }
   }
   return { timeChanges, boardingChanges };

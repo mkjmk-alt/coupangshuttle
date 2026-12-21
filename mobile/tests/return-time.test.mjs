@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { passengerStops, returnTimeIssue } from '../../shared/passengerStops.mjs';
+import { passengerStops, returnTimeIssue, passengerStopName, passengerNote } from '../../shared/passengerStops.mjs';
 
 test('a return-only minute sequence retains original values in stop details', () => {
   const rows = ['00:00', '00:01', '00:02', '00:03'].map(Time => ({ Time, Info: '기존 안내' }));
@@ -64,5 +64,36 @@ test('ordinary departures around midnight are never hidden by the return-only ru
   for (const list of [[], rows.slice(0, 2), rows.slice(1), [...rows, { Time: '00:25' }],
     [...rows, { Time: '' }], [{Time:'23:59'}, ...rows]]) {
     assert.equal(passengerStops('오후조(퇴근만운행)', list), list);
+  }
+});
+
+test('a center departure on a distant one-minute return run is reference-only', () => {
+  const shift = '오후조(퇴근만운행)';
+  const rows = ['05:20', '05:21', '05:22', '05:23'].map((Time, i) => ({
+    Name: i ? '정류장' + i : '도착:쿠팡 ANS8 센터', Time, Longitude: '127', Latitude: i ? '37.4' : '37',
+  }));
+  const before = structuredClone(rows);
+  assert.equal(returnTimeIssue(shift, rows), 'distant-sequence');
+  const stops = passengerStops(shift, rows);
+  assert.ok(stops.every(s => s.Time === '' && s.timeNeedsCheck));
+  assert.equal(stops[0].sourceDeparture, '05:20');
+  assert.equal(passengerStopName(stops[0]), '쿠팡 ANS8 센터');
+  assert.equal(passengerStopName(rows[0]), rows[0].Name);
+  assert.doesNotMatch(passengerNote(stops[0]), /05:20/);
+  assert.match(passengerNote(stops[0]), /센터 공지/);
+  assert.match(stops[0].Remarks, /센터 출발 원문 05:20/);
+  assert.match(stops[0].Remarks, /센터 공지/);
+  assert.ok(stops.slice(1).every(s => !s.sourceDeparture));
+  assert.match(stops[1].Remarks, /원문 시각 05:21/);
+  assert.deepEqual(rows, before);
+  assert.equal(passengerStops('출근조', rows), rows);
+  for (const real of [
+    rows.slice(0, 3),
+    rows.map((stop, i) => ({ ...stop, Time: ['23:50', '00:20', '00:21', '00:22'][i] })),
+    rows.map((stop, i) => ({ ...stop, Latitude: 37 + i * 0.001, 'Distance (km)': 80 })),
+    rows.map(stop => ({ ...stop, Latitude: '' })),
+    rows.map(stop => ({ ...stop, Name: '일반 정류장' })),
+  ]) {
+    assert.equal(passengerStops(shift, real), real);
   }
 });

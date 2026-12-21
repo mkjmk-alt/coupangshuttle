@@ -12,7 +12,7 @@ export function changesForRoute(entries, center, shift, route, seenId) {
         const boarding = kind === 'boardingChanges';
         const label = boarding ? row.time : row.name;
         if (typeof label !== 'string') continue;
-        rows.push({ boarding, label, previous: row.previous, current: row.current, timestamp: entry.timestamp });
+        rows.push({ entryId: entry.id, boarding, label, previous: row.previous, current: row.current, timestamp: entry.timestamp });
       }
     }
   }
