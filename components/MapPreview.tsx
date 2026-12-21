@@ -1,5 +1,6 @@
 'use client';
 
+import { SITE_URL } from '@/utils/siteUrl';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CustomOverlayMap,
@@ -259,7 +260,7 @@ export default function MapPreview({
         <p className="mt-2 max-w-sm text-sm font-semibold leading-relaxed text-rose-700">
           카카오 개발자 콘솔의 JavaScript SDK 도메인에
           {' '}
-          <code>https://coupangshuttle.pages.dev</code>
+          <code>{SITE_URL}</code>
           가 등록되어 있는지 확인해 주세요.
         </p>
       </div>

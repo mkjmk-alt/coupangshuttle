@@ -1,28 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { productInfo, type Offer } from '@/utils/insights';
+import { filterOffers, offerGroups, type Offer } from '@/utils/insights';
 import styles from './CoupangBanner.module.css';
 
 export function useOfferFilter(offers: Offer[], label: string) {
   const [group, setGroup] = useState('');
   const [query, setQuery] = useState('');
-  const normalize = (s: string) => s.toLowerCase().replace(/[\s-]/g, '');
-  const term = normalize(query);
-  const groups = Array.from(new Set(offers.map((o) => productInfo[o.id].group)));
-  const filtered = offers.filter((item) => {
-    const info = productInfo[item.id];
-    return (
-      (!group || info.group === group) &&
-      (!term || normalize([item.title, item.description, info.label, info.group].join(' ')).includes(term))
-    );
-  });
-  function selectGroup(value: string) {
-    setGroup(value);
-    setQuery('');
-  }
+  const groups = Array.from(new Set(offers.flatMap((o) => offerGroups(o.id))));
+  const priority = (name: string) => name === '한입 간식' ? 0 : name === 'KCs 안전화' ? 1 : 2;
+  groups.sort((a, b) => priority(a) - priority(b));
+  const filtered = filterOffers(offers, group, query);
   function clear() {
-    selectGroup('');
+    setGroup('');
+    setQuery('');
   }
   const controls = (
     <div className={styles.filters}>
@@ -54,5 +45,5 @@ export function useOfferFilter(offers: Offer[], label: string) {
       {!filtered.length && <p>일치하는 상품이 없습니다. 다른 검색어나 분류를 선택해 주세요.</p>}
     </div>
   );
-  return { filtered, controls, clear, groups, selectGroup };
+  return { filtered, controls, clear };
 }

@@ -1,0 +1,34 @@
+.boarding-finder {
+  scroll-margin-top: 80px; min-width: 0; margin-block: 12px; padding: 0 16px;
+  border: 1px solid #cde4dc; background: #f5fcf9; border-radius: 16px;
+  color: #183c36; text-align: left; font-size: 14px; line-height: 1.5;
+  overflow-wrap: anywhere; word-break: keep-all;
+}
+.boarding-finder button { background: transparent; color: inherit; padding: 0; border: 0; cursor: pointer; font: inherit; }
+.boarding-finder .boarding-toggle { display: flex; align-items: center; min-height: 48px; width: 100%; gap: 8px; color: #006b58; font-size: 15px; font-weight: 750; }
+.boarding-toggle svg { width: 20px; height: 20px; }
+.boarding-toggle > span { margin-left: auto; font-size: 20px; }
+.boarding-panel { padding: 0 0 14px; }
+.boarding-panel input[type=search], .boarding-panel select {
+  width: 100%; box-sizing: border-box; min-height: 44px; padding: 9px 11px;
+  border: 1px solid #bcd7cd; border-radius: 10px; font-size: 16px; background: white; color: #182f31;
+}
+.boarding-panel label { display: flex; gap: 8px; align-items: center; min-height: 38px; cursor: pointer; }
+.boarding-panel input[type=checkbox] { accent-color: #00795e; width: 18px; height: 18px; }
+.boarding-panel p { margin: 9px 0 0; font-size: 13px; color: #4b6762; line-height: 1.6; }
+.boarding-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.boarding-filters select { flex: 1 1 112px; max-width: min(100%,290px); min-width: 0; text-overflow: ellipsis; font-size: 14px; }
+.boarding-panel ul { background: white; border-radius: 12px; padding: 0; margin: 12px 0 0; list-style: none; }
+.boarding-panel li + li { border-top: 1px solid #e1eee9; }
+.boarding-panel li button { display: grid; width: 100%; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; padding: 14px 10px; text-align: left; align-items: baseline; }
+.boarding-panel li button:hover { background: #e8f7f1; }
+.boarding-panel li button b { font-size: 17px; color: #006b58; font-variant-numeric: tabular-nums; }
+.boarding-panel li button > span:nth-child(2) { display: grid; gap: 3px; }
+.boarding-panel li button > span:last-child { align-self: center; color: #00765e; font-size: 24px; }
+.boarding-panel li strong { font-size: 15px; }
+.boarding-panel li small { font-size: 13px; color: #586b68; }
+.boarding-panel .boarding-more { width: 100%; margin-top: 8px; min-height: 44px; color: #006b58; font-weight: 700; }
+@media (max-width: 370px) {
+  .boarding-finder { padding-inline: 10px; }
+  .boarding-panel li button { gap: 6px; }
+}

@@ -36,10 +36,15 @@ export function CenterDataFreshness({ reviewedAt, warningCount, children }: {
   children: ReactNode;
 }) {
   const freshness = useDataFreshness(reviewedAt);
-  const status = freshness?.status === 'stale' ? ' · 재확인 필요' : freshness?.status === 'current' ? ' · 참고용' : '';
+  const date = reviewedAt.replace(/^\d{4}-(\d{2})-(\d{2}) /, '$1.$2 ');
   return (
     <details className="center-data-note center-quality">
-      <summary>기준 {reviewedAt || '확인일 미상'}{status} · 추가 확인 {warningCount}건</summary>
+      <summary>
+        {date ? `${date} 기준` : '확인일 미상'}
+        {freshness?.status === 'stale' && ' · 재확인 필요'}
+        {warningCount > 0 && ` · 추가 확인 ${warningCount}건`}
+      </summary>
+      {reviewedAt && <p>데이터 업데이트 · {reviewedAt}</p>}
       <p>{freshness?.label ?? '탑승 전 최신 공식 공지를 확인해 주세요.'}</p>
       {children}
     </details>

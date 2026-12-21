@@ -22,6 +22,7 @@
 
 # generated shuttle data (created automatically before every build)
 /public/data/shuttle_index.json
+/public/data/boarding.json
 /public/data/centers/
 
 # misc

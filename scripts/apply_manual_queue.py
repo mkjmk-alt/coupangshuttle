@@ -6,9 +6,9 @@ import uuid
 from pathlib import Path
 
 if __package__:
-    from .shuttle_merger import refresh_route
+    from .shuttle_merger import attach_time_changes, collect_route_changes, refresh_route
 else:
-    from shuttle_merger import refresh_route
+    from shuttle_merger import attach_time_changes, collect_route_changes, refresh_route
 
 
 MAX_CHANGE_LOG_ENTRIES = 100
@@ -188,6 +188,7 @@ def apply_queue(root):
 
         route_changes = []
         stop_changes = []
+        original_routes = {}
         for patch in changes:
             if not isinstance(patch, dict):
                 raise ValueError(f"Invalid route patch: {queue_file.name}")
@@ -207,6 +208,7 @@ def apply_queue(root):
             after_stops = refresh_route(after_stops)
             if before_stops == after_stops:
                 continue
+            original_routes.setdefault((fc, shift, route), before_stops)
 
             route_change = (
                 "added"
@@ -228,9 +230,17 @@ def apply_queue(root):
             set_route_stops(manual, fc, shift, route, after_stops)
 
         if route_changes:
-            new_entries.append(
-                build_change_log_entry(timestamp, route_changes, stop_changes)
-            )
+            entry = build_change_log_entry(timestamp, route_changes, stop_changes)
+            # Several patches can target one route. Only the final timetable is published.
+            times, boarding = [], []
+            for (fc, shift, route), original in original_routes.items():
+                route_times, descriptions = collect_route_changes(
+                    fc, shift, route, original, route_stops(data, fc, shift, route)
+                )
+                times.extend(route_times)
+                boarding.extend(descriptions)
+            attach_time_changes(entry, times, boarding)
+            new_entries.append(entry)
             latest_timestamp = timestamp
 
     if new_entries:

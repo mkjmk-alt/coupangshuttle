@@ -1,6 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useRouteChanges, SavedChanges } from '../shared/SavedChanges';
+import { exportRoutes, importRoutes } from '../utils/savedTransfer';
+import { loadInitialShuttleData } from '../utils/shuttleDataLoader';
 import ShuttleIcon from './ShuttleIcon';
 import { useEffect, useRef, useMemo, useState, useSyncExternalStore } from 'react';
 import { getCenterRouteUrl, formatCenterName } from '@/utils/centerDisplay';
@@ -11,6 +15,7 @@ export interface RouteChoice {
   shift: string;
   route: string;
   name?: string;
+  seenId?: string;
 }
 
 const STORAGE_KEY = 'shuttle.saved-routes';
@@ -69,25 +74,79 @@ function useSavedRoutes() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  function toggle(choice: RouteChoice) {
-    const existing = parseSaved(readSaved());
-    const remove = existing.some((item) => sameRoute(item, choice));
-    const next = remove ? existing.filter((item) => !sameRoute(item, choice)) : [choice, ...existing];
+  function writeSaved(next: RouteChoice[], message: string) {
     try {
       if (next.length) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       else localStorage.removeItem(STORAGE_KEY);
       window.dispatchEvent(new Event(CHANGE_EVENT));
-      setNotice(remove ? '저장 목록에서 삭제했습니다.' : '이 브라우저에 노선을 저장했습니다.');
+      setNotice(message);
+      return true;
     } catch {
       setNotice('브라우저 저장이 차단되어 있습니다. 노선 링크를 복사해 주세요.');
+      return false;
     }
   }
 
-  return { saved, toggle, notice, setNotice };
+  function toggle(choice: RouteChoice) {
+    const existing = parseSaved(readSaved());
+    const remove = existing.some((item) => sameRoute(item, choice));
+    const next = remove ? existing.filter((item) => !sameRoute(item, choice)) : [choice, ...existing];
+    writeSaved(next, remove ? '저장 목록에서 삭제했습니다.' : '이 브라우저에 노선을 저장했습니다.');
+  }
+
+  return { saved, toggle, writeSaved, notice, setNotice };
 }
 
 export function SavedRoutesButton() {
-  const { saved, toggle, notice } = useSavedRoutes();
+  const router = useRouter();
+  const { saved, toggle, notice, writeSaved } = useSavedRoutes();
+  const [opened, setOpened] = useState(false);
+  const entries = useRouteChanges(opened && saved.length > 0);
+  const file = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<RouteChoice[]>([]);
+  const [transfer, setTransfer] = useState('');
+  const [reading, setReading] = useState(false);
+
+  function markRead(item: RouteChoice, seenId: string) {
+    if (!seenId || item.seenId === seenId) return;
+    writeSaved(parseSaved(readSaved()).map(row => sameRoute(row, item) ? { ...row, seenId } : row), '변경 내용을 확인했습니다.');
+  }
+
+  function download() {
+    const href = URL.createObjectURL(new Blob([exportRoutes(saved)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'shuttle-routes.json';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(href), 30000);
+  }
+
+  async function preview(source: File) {
+    setPending([]);
+    setReading(true);
+    setTransfer('현재 운행 목록과 대조하고 있습니다.');
+    try {
+      if (source.size > 4 * 1024 * 1024) throw new Error('File too large');
+      const contents = await source.text();
+      const { data } = await loadInitialShuttleData<Props['centers']>();
+      const { pending, skipped } = importRoutes(contents, data, parseSaved(readSaved()));
+      setPending(pending);
+      setTransfer('추가할 노선 ' + pending.length + '개 · 중복 또는 조회 불가 ' + skipped + '개');
+    } catch {
+      setTransfer('파일을 확인할 수 없습니다. 내보낸 JSON 파일과 네트워크 연결을 확인하세요.');
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function merge() {
+    const latest = parseSaved(readSaved());
+    const additions = pending.filter(row => !latest.some(old => sameRoute(row, old)));
+    if (!writeSaved([...latest, ...additions], '기존 노선을 유지하고 ' + additions.length + '개를 추가했습니다.')) return;
+    setPending([]);
+    setTransfer('');
+  }
+
   const panel = useRef<HTMLDivElement>(null);
 
   return (
@@ -95,30 +154,57 @@ export function SavedRoutesButton() {
       <button type="button" popoverTarget="saved-routes" className="saved-trigger">
         <ShuttleIcon name="save" />저장한 노선{saved.length > 0 && ` ${saved.length}`}
       </button>
-      <div id="saved-routes" popover="auto" ref={panel} className="mobile-more-panel">
+      <div id="saved-routes" popover="auto" ref={panel} className="mobile-more-panel"
+        onToggle={event => setOpened(event.newState === 'open')}>
         <div className="more-heading">
           <strong>저장한 노선</strong>
           <button type="button" popoverTarget="saved-routes" popoverTargetAction="hide">닫기</button>
         </div>
         {saved.length === 0 && <p>지도나 정류장 안내에서 근무조와 노선을 선택하고 ‘노선 저장’을 눌러 보세요.</p>}
+        {entries === null && <p role="status">변경 이력을 불러오지 못했습니다. 저장 노선은 그대로 사용할 수 있습니다.</p>}
         {saved.map((item) => {
           const url = getCenterRouteUrl(item.center, item.shift, item.route);
           const name = typeof item.name === 'string' ? item.name : item.center;
           const label = `${name} · ${item.shift} · ${item.route}`;
           return (
-            <div key={url} className="saved-entry">
-              <Link href={url} onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                panel.current?.hidePopover();
-                // Let a mounted explorer open the selection in place. Other pages use the timetable URL.
-                if (!window.dispatchEvent(new CustomEvent(OPEN_ROUTE, { detail: item, cancelable: true }))) {
-                  event.preventDefault();
-                }
-              }}>{label}</Link>
-              <button type="button" aria-label={`${label} 저장 목록에서 삭제`} onClick={() => toggle(item)}>삭제</button>
+            <div key={url} className="saved-row">
+              <div className="saved-entry">
+                <Link href={url} onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  panel.current?.hidePopover();
+                  if (entries?.[0]) markRead(item, entries[0].id);
+                  // Let a mounted explorer open the selection in place. Other pages use the timetable URL.
+                  if (!window.dispatchEvent(new CustomEvent(OPEN_ROUTE, { detail: item, cancelable: true }))) {
+                    event.preventDefault();
+                  }
+                }}>{label}</Link>
+                <button type="button" aria-label={`${label} 저장 목록에서 삭제`} onClick={() => toggle(item)}>삭제</button>
+              </div>
+              <SavedChanges entries={entries} center={item.center} shift={item.shift} route={item.route}
+                seenId={item.seenId} onRead={id => markRead(item, id)}
+                onDetails={href => { panel.current?.hidePopover(); router.push(href); }} />
             </div>
           );
         })}
+        <div className="saved-transfer">
+          <input ref={file} type="file" hidden accept=".json,application/json" aria-label="저장한 노선 파일"
+            onChange={event => {
+              const source = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (source) void preview(source);
+            }} />
+          <button type="button" disabled={!saved.length} onClick={download}>내보내기</button>
+          <button type="button" disabled={reading} onClick={() => file.current?.click()}>가져오기</button>
+        </div>
+        {transfer && <p role="status">{transfer}</p>}
+        {pending.length > 0 && <>
+          <ul className="saved-preview">{pending.map(row =>
+            <li key={getCenterRouteUrl(row.center, row.shift, row.route)}>{row.name} · {row.shift} · {row.route}</li>)}</ul>
+          <div className="saved-transfer">
+            <button type="button" onClick={() => { setPending([]); setTransfer(''); }}>취소</button>
+            <button type="button" onClick={merge}>{pending.length}개 추가</button>
+          </div>
+        </>}
         {notice && <p role="status">{notice}</p>}
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { secretsMatch } from '@/utils/editorKey';
+import { routeChanges } from '@/utils/timetableChanges';
 import { NextResponse } from 'next/server';
 import { distanceKm, findNewTimingIssue, getStopCoordinates, getStopMapLinks } from '@/utils/dataSummary';
 
@@ -358,6 +359,21 @@ function summarizeChangeStats(stats: ChangeStats): string {
 
 function summarizeDataChanges(before: ShuttleData, after: ShuttleData) {
   const stats = emptyChangeStats();
+  const details: ReturnType<typeof routeChanges> = { timeChanges: [], boardingChanges: [] };
+  const truncated = { timeChanges: false, boardingChanges: false };
+  let detailBudget = 160 * 1024;
+  const encoder = new TextEncoder();
+  function appendDetails<T>(key: keyof typeof details, target: T[], rows: T[]) {
+    for (const row of rows) {
+      const size = encoder.encode(JSON.stringify({ entries: [{ [key]: [row] }] }, null, 2)).length;
+      if (target.length >= 500 || size > detailBudget) {
+        truncated[key] = true;
+        break;
+      }
+      target.push(row);
+      detailBudget -= size;
+    }
+  }
   const affectedCenters = new Set<string>();
   const affectedRoutes: AffectedRoute[] = [];
   const centerCodes = new Set([...Object.keys(before), ...Object.keys(after)]);
@@ -402,6 +418,11 @@ function summarizeDataChanges(before: ShuttleData, after: ShuttleData) {
         }
 
         if (change) {
+          if (beforeStops && afterStops && !(truncated.timeChanges && truncated.boardingChanges)) {
+            const changes = routeChanges(fc, shift, route, beforeStops, afterStops);
+            if (!truncated.timeChanges) appendDetails('timeChanges', details.timeChanges, changes.timeChanges);
+            if (!truncated.boardingChanges) appendDetails('boardingChanges', details.boardingChanges, changes.boardingChanges);
+          }
           affectedCenters.add(fc);
           if (affectedRoutes.length < 100) {
             affectedRoutes.push({ fc, shift, route, change });
@@ -416,6 +437,9 @@ function summarizeDataChanges(before: ShuttleData, after: ShuttleData) {
     stats,
     affectedCenters: [...affectedCenters].sort(),
     affectedRoutes,
+    ...details,
+    timeChangesTruncated: truncated.timeChanges,
+    boardingChangesTruncated: truncated.boardingChanges,
     summary: summarizeChangeStats(stats),
   };
 }
@@ -444,6 +468,10 @@ function buildChangeLogEntry(
     stats: changes.stats,
     affectedCenters: changes.affectedCenters,
     affectedRoutes: changes.affectedRoutes,
+    timeChanges: changes.timeChanges,
+    timeChangesTruncated: changes.timeChangesTruncated,
+    boardingChanges: changes.boardingChanges,
+    boardingChangesTruncated: changes.boardingChangesTruncated,
   };
   if (stopChanges.length > 0) {
     entry.stopChanges = stopChanges;

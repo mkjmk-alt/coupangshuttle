@@ -98,6 +98,19 @@ assert.ok(corrected.naver.endsWith('/37.1,127.2'));
 assert.equal(getStopMapLinks({ Name: '도착', Latitude: '', Longitude: '' }), null);
 
 const regular = fixture.shifts.주간조.정상노선[0];
+const withTimes = (...times) => times.map(Time => ({ ...regular, Time }));
+const returnWarnings = collectQualityWarnings({ shifts: {
+  오후조: {
+    '신림/사당(연장)_(퇴근편도)': withTimes('00:01', '00:02', '00:03', '00:04'),
+    일반노선: withTimes('00:01', '00:02', '00:03', '00:04'),
+  },
+  '오후조(퇴근만운행)': { 검암: withTimes('00:00', '00:00'), 동구: withTimes('00:00', '12:10') },
+} });
+assert.equal(returnWarnings.length, 6);
+assert.ok(returnWarnings.every(item => item.code === 'unverified-return-time'));
+assert.deepEqual(returnWarnings.map(item => item.stopIndex), [0, 1, 2, 3, 0, 1]);
+assert.match(returnWarnings[0].message, /1분 간격/);
+assert.match(returnWarnings[5].message, /00:00/);
 const late = { ...regular, Time: '07:30' };
 const early = { ...regular, Time: '06:23' };
 const unconfirmed = { ...regular, Time: '' };

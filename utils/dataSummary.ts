@@ -1,3 +1,5 @@
+import { returnTimeIssue } from '../shared/passengerStops.mjs';
+
 export type RawStopRecord = Record<string, unknown>;
 
 export interface CenterDataLike {
@@ -25,6 +27,7 @@ export type QualityWarningCode =
   | 'placeholder'
   | 'invalid-coordinate'
   | 'invalid-time'
+  | 'unverified-return-time'
   | 'time-order';
 
 export interface QualityWarning {
@@ -262,6 +265,7 @@ export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
   for (const [shift, routes] of Object.entries(data.shifts ?? {})) {
     for (const [route, stops] of Object.entries(routes ?? {})) {
       let previousTime: number | null = null;
+      const returnIssue = returnTimeIssue(shift, stops, route);
 
       stops.forEach((stop, index) => {
         const name = textValue(stop.Name);
@@ -286,6 +290,13 @@ export function collectQualityWarnings(data: CenterDataLike): QualityWarning[] {
         const time = parseTime(stop.Time);
         if (time === null) {
           warnings.push({ code: 'invalid-time', message: '운행 시각을 확인해 주세요.', shift, route, stopIndex: index });
+        } else if (returnIssue) {
+          warnings.push({
+            code: 'unverified-return-time', shift, route, stopIndex: index,
+            message: returnIssue === 'all-midnight'
+              ? '모든 정류장이 00:00입니다. 퇴근 시각을 확인해 주세요.'
+              : '1분 간격으로 등록된 퇴근 시각을 확인해 주세요.',
+          });
         } else if (previousTime !== null && elapsedMinutes(previousTime, time) < 0) {
           warnings.push({ code: 'time-order', message: '같은 노선의 시간이 앞 정류장보다 빠릅니다.', shift, route, stopIndex: index });
         }

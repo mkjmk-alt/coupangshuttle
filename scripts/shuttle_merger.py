@@ -18,6 +18,9 @@ OUTPUT_FILE = DATA_DIR / 'shuttle_data.json'
 META_FILE = DATA_DIR / 'shuttle_meta.json'
 CHANGELOG_FILE = DATA_DIR / 'shuttle_changelog.json'
 MAX_CHANGE_LOG_ENTRIES = 100
+MAX_TIME_CHANGES = 500
+# Reserve space for the original summaries, route lists and manual edits.
+MAX_TIME_CHANGE_BYTES = 160 * 1024
 
 def load_json(path):
     if not os.path.exists(path):
@@ -162,6 +165,7 @@ def build_change_log(timestamp, before, after):
         "affectedCenters": changes["affectedCenters"],
         "affectedRoutes": changes["affectedRoutes"],
     }
+    attach_time_changes(entry, *collect_timetable_changes(before, after))
     change_log["entries"] = [entry, *entries][:MAX_CHANGE_LOG_ENTRIES]
 
     return change_log
@@ -170,6 +174,123 @@ def build_change_log(timestamp, before, after):
 def departure_minutes(stop):
     match = re.fullmatch(r'([01]?\d|2[0-3]):([0-5]\d)', str(stop.get('Time', '')).strip())
     return int(match[1]) * 60 + int(match[2]) if match else None
+
+
+def _return_time_issue(shift, route, stops):
+    # Same full-route guard as shared/passengerStops.mjs, on both snapshots.
+    if len(stops) < 2:
+        return False
+    name = route or stops[0].get('route') or stops[0].get('Route Name') or ''
+    if not any(re.search(r'퇴근\s*(?:편도|만\s*운행)', str(label)) for label in (shift, name)):
+        return False
+    times = [departure_minutes(stop) for stop in stops]
+    if all(time == 0 for time in times):
+        return True
+    if len(stops) < 4 or times[0] not in (0, 1):
+        return False
+    return all(time == i and i < 60 for i, time in enumerate(times, times[0]))
+
+
+def _clean(value):
+    return ' '.join(value.split()) if isinstance(value, str) else ''
+
+
+def _unique_stops(stops):
+    # Stop order can shift after an insertion. Repeated visits have no stable identity.
+    indexed = {}
+    for stop in stops:
+        name = _clean(stop.get('Name'))
+        if name and not name.isdecimal():
+            indexed[name] = None if name in indexed else stop
+    return indexed
+
+
+def _unique_orders(stops):
+    indexed = {}
+    for stop in stops:
+        raw = str(stop.get('Order', '')).strip()
+        if re.fullmatch(r'[0-9]{1,15}', raw) and int(raw) > 0:
+            order = int(raw)
+            indexed[order] = None if order in indexed else stop
+    return indexed
+
+
+def collect_route_changes(fc, shift, route, previous_stops, current_stops):
+    if (not previous_stops or not current_stops or previous_stops == current_stops
+            or _return_time_issue(shift, route, previous_stops) or _return_time_issue(shift, route, current_stops)):
+        return [], []
+    previous = _unique_stops(previous_stops)
+    changes = []
+    for name, new in _unique_stops(current_stops).items():
+        old = previous.get(name)
+        if (not old or not new or old.get('timeNeedsCheck') or new.get('timeNeedsCheck')
+                or _clean(old.get('Address')) != _clean(new.get('Address'))):
+            continue
+        start, end = departure_minutes(old), departure_minutes(new)
+        if start is None or end is None or start == end:
+            continue
+        changes.append({
+            'fc': fc, 'shift': shift, 'route': route, 'name': name,
+            'previous': f'{start // 60:02}:{start % 60:02}',
+            'current': f'{end // 60:02}:{end % 60:02}',
+        })
+    # A revised pickup description can come with a small coordinate correction.
+    # Compare a unique order, a known matching address and an unchanged clock.
+    previous_by_order = _unique_orders(previous_stops)
+    boarding = []
+    for order, new in _unique_orders(current_stops).items():
+        old = previous_by_order.get(order)
+        if not old or not new or old.get('timeNeedsCheck') or new.get('timeNeedsCheck'):
+            continue
+        address = _clean(new.get('Address'))
+        time = departure_minutes(new)
+        if (not address or address != _clean(old.get('Address'))
+                or time is None or time != departure_minutes(old)):
+            continue
+        before, after = _clean(old.get('Name')), _clean(new.get('Name'))
+        if (not before or not after or before.isdecimal() or after.isdecimal()
+                or before.replace(' ', '') == after.replace(' ', '')):
+            continue
+        boarding.append({
+            'fc': fc, 'shift': shift, 'route': route, 'order': order,
+            'time': f'{time // 60:02}:{time % 60:02}', 'previous': before, 'current': after,
+        })
+    return changes, boarding
+
+
+def collect_timetable_changes(before, after):
+    """Follow the new timetable's route and stop order, independent of the summary limit."""
+    changes, boarding = [], []
+    for fc, center in after.items():
+        previous = before.get(fc, {}).get('shifts', {})
+        for shift, routes in center.get('shifts', {}).items():
+            for route, stops in routes.items():
+                times, descriptions = collect_route_changes(
+                    fc, shift, route, previous.get(shift, {}).get(route, []), stops
+                )
+                changes.extend(times)
+                boarding.extend(descriptions)
+    return changes, boarding
+
+
+def collect_time_changes(before, after):
+    return collect_timetable_changes(before, after)[0]
+
+
+def attach_time_changes(entry, changes, boarding=()):
+    # Account for nested indentation and multibyte names at the public file's actual depth.
+    remaining = MAX_TIME_CHANGE_BYTES
+    for key, rows in [('timeChanges', changes), ('boardingChanges', boarding)]:
+        limited = []
+        for item in rows[:MAX_TIME_CHANGES]:
+            size = len(encoded({'entries': [{key: [item]}]}))
+            if size > remaining:
+                break
+            remaining -= size
+            limited.append(item)
+        entry[key] = limited
+        if len(limited) < len(rows):
+            entry[key + 'Truncated'] = True
 
 
 def has_new_timing_issue(stops, previous):

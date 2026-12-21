@@ -13,7 +13,7 @@ export const productInfo = {
   jelly: { group: '간식', label: '복숭아 곤약젤리', icon: '🍑' },
   protein: { group: '간식', label: '닥터유 미니 단백질바', icon: '🍫' },
   rice: { group: '간식', label: '오뚜기 컵누룽지', icon: '🍚' },
-  choco: { group: '간식', label: '자유시간 미니', icon: '🍫' },
+  choco: { group: '간식', tags: ['한입 간식'], label: '자유시간 미니', icon: '🍫' },
   gum: { group: '간식', label: '롯데 자일리톨 껌', icon: '🌱' },
   water: { group: '음료·물병', label: '남양천연수 무라벨 생수', icon: '💧' },
   tea: { group: '음료·물병', label: '웅진 하늘보리', icon: '🌾' },
@@ -94,6 +94,21 @@ export type Sponsor = {
 };
 export type ProductId = keyof typeof products;
 export type Offer = { id: ProductId; enabled: boolean; title: string; description: string; url: string };
+
+export function offerGroups(id: ProductId): readonly string[] {
+  const info = productInfo[id];
+  return 'tags' in info ? [info.group, ...info.tags] : [info.group];
+}
+
+export function filterOffers(offers: Offer[], group: string, query: string) {
+  const normalize = (text: string) => text.toLowerCase().replace(/[\s-]/g, '');
+  const term = normalize(query);
+  return offers.filter((item) => {
+    const groups = offerGroups(item.id);
+    if (group && !groups.includes(group)) return false;
+    return !term || normalize([item.title, item.description, productInfo[item.id].label, ...groups].join(' ')).includes(term);
+  });
+}
 export type Settings = {
   sponsor: Sponsor;
   survey: boolean;
@@ -114,7 +129,7 @@ export type Income = {
   redemptions: number | null;
 };
 export type DailyIncome = Income & { revision: number };
-export type Metric = 'view' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'ad' | 'survey' | 'coupon';
+export type Metric = 'view' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'firstClick' | 'catalogOpen' | 'ad' | 'survey' | 'coupon';
 export type MetricRow = { day: string; kind: Metric; key: string; count: number };
 export type Report = {
   settings: Settings;
@@ -147,11 +162,65 @@ export function visitKind(now: number, previous: number | null) {
   return now - previous >= 30 * 60000 ? 'session' : 'page';
 }
 
+const isEvening = (shift: string) => /오후|야간|심야|새벽/.test(shift);
+
 export function rankOffers(offers: Offer[], shift: string, month: number) {
   const season = [12, 1, 2, 11].includes(month) ? 'winter' : [6, 7, 8].includes(month) ? 'summer' : '';
-  const evening = /오후|야간|심야|새벽/.test(shift);
+  const evening = isEvening(shift);
   const score = (offer: Offer) => (offer.id === season ? 2 : evening && offer.id === 'battery' ? 1 : 0);
   return offers.filter((offer) => offer.enabled && offer.url).sort((a, b) => score(b) - score(a));
+}
+
+export function featuredOffers(ranked: Offer[], shift: string, day: string) {
+  // Rotate within each active group. The same KST day and shift have stable picks, including in preview.
+  const season = Math.floor((Number(day.slice(5, 7)) % 12) / 3);
+  const index = Number(day.slice(-2)) - 1 + season + (isEvening(shift) ? 1 : 0);
+  function pick(group: string) {
+    const options = ranked.filter((item) => offerGroups(item.id).includes(group));
+    return options.length ? options[index % options.length] : undefined;
+  }
+  const snack = pick('한입 간식') ?? pick('간식');
+  const shoes = pick('KCs 안전화');
+  const picks = [snack, shoes].filter((offer): offer is Offer => Boolean(offer));
+  for (const offer of ranked) {
+    if (picks.length === 2) break;
+    if (!picks.includes(offer)) picks.push(offer);
+  }
+  return picks;
+}
+
+export const placements = { featured: '추천', catalog: '전체 목록' } as const;
+export type Placement = keyof typeof placements;
+
+// Legacy rows use an unqualified product ID. Accept only known locations and product IDs.
+export function readOfferKey(key: string) {
+  if (Object.hasOwn(products, key)) return { id: key, placement: null };
+  const [placement, id, ...rest] = key.split(':');
+  if (rest.length || !Object.hasOwn(placements, placement) || !Object.hasOwn(products, id)) return null;
+  return { id, placement: placement as Placement };
+}
+
+// Kept in memory for one mounted bag, including collapse, expansion and filter changes.
+export function createOfferTracker() {
+  const seen = new Map<string, { day: string; clicked: boolean }>();
+  return {
+    impression(key: string, day = kstDay()) {
+      if (seen.get(key)?.day === day) return false;
+      seen.set(key, { day, clicked: false });
+      return true;
+    },
+    click(key: string, day = kstDay()) {
+      const exposure = seen.get(key);
+      // A click before the visibility threshold still counts toward total clicks.
+      if (!exposure || exposure.day !== day || exposure.clicked) return 'click';
+      exposure.clicked = true;
+      return 'firstClick';
+    },
+  };
+}
+
+function offerCounts() {
+  return { impressions: 0, clicks: 0, measuredImpressions: 0, firstClicks: 0 };
 }
 
 export function summarize(rows: MetricRow[], income: Income[]) {
@@ -163,9 +232,10 @@ export function summarize(rows: MetricRow[], income: Income[]) {
     started: 0,
     compared: 0,
     centers: {} as Record<string, number>,
-    impressions: 0,
-    clicks: 0,
-    offers: {} as Record<string, { clicks: number; impressions: number }>,
+    ...offerCounts(),
+    offers: {} as Record<string, ReturnType<typeof offerCounts>>,
+    placements: { featured: offerCounts(), catalog: offerCounts() },
+    catalogOpens: 0,
     ad: {} as Record<string, number>,
     reportClicks: 0,
     orders: 0,
@@ -194,12 +264,27 @@ export function summarize(rows: MetricRow[], income: Income[]) {
       case 'compare':
         totals.compared += count;
         break;
+      case 'catalogOpen':
+        totals.catalogOpens += count;
+        break;
       case 'click':
+      case 'firstClick':
       case 'impression': {
-        const metric = kind === 'click' ? 'clicks' : 'impressions';
-        const offer = (totals.offers[key] ??= { clicks: 0, impressions: 0 });
-        offer[metric] += count;
-        totals[metric] += count;
+        const parsed = readOfferKey(key);
+        if (!parsed) break;
+        const { id, placement } = parsed;
+        const offer = (totals.offers[id] ??= offerCounts());
+        const targets = [totals, offer];
+        if (placement) targets.push(totals.placements[placement]);
+        for (const target of targets) {
+          if (kind === 'impression') {
+            target.impressions += count;
+            if (placement) target.measuredImpressions += count;
+          } else {
+            target.clicks += count;
+            if (kind === 'firstClick' && placement) target.firstClicks += count;
+          }
+        }
         break;
       }
       case 'ad':
@@ -227,7 +312,7 @@ export function summarize(rows: MetricRow[], income: Income[]) {
 
 // Only pair periods with matching source data. Blank reports are not zero revenue.
 export function periodSummary(rows: MetricRow[], income: Income[]) {
-  const { sessions, views, visitors, returning, started, compared, clicks, impressions, partners } = summarize(
+  const { sessions, views, visitors, returning, started, compared, clicks, impressions, firstClicks, measuredImpressions, partners } = summarize(
     rows,
     income,
   );
@@ -254,6 +339,8 @@ export function periodSummary(rows: MetricRow[], income: Income[]) {
     compared,
     clicks,
     impressions,
+    firstClicks,
+    measuredImpressions,
     partners: fees.length ? partners : null,
     pairedDays: matched.length,
     perThousand: paired.sessions ? Math.round((paired.partners * 1000) / paired.sessions) : null,

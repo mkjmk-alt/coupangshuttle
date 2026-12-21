@@ -21,6 +21,18 @@ const data = {
   },
 };
 
+test('map links restore the exact route and reject stale or partial links', () => {
+  const values = { center: 'KKW1', shift: '오후조', route: '미사/하남 + 순환 ' };
+  const cards = { KKW1: { shifts: { 오후조: { 수원: [], [values.route]: [] } } } };
+  const resolve = patch => guide.readMapSelection(new URLSearchParams(new URLSearchParams({ ...values, ...patch }).toString()), cards);
+  assert.deepEqual(resolve({}), values);
+  assert.deepEqual(resolve({ shift: 'all' }), { ...values, shift: '' });
+  assert.equal(resolve({ shift: 'all', route: '없음' }), null);
+  for (const patch of [{center:'__proto__'}, {shift:'toString'}, {shift:'주간조'}, {route:'없는 노선'}, {route:''}]) {
+    assert.equal(resolve(patch), null);
+  }
+});
+
 function stopsFromLink(query, cards = data) {
   const params = new URLSearchParams(query);
   const code = params.get('center');

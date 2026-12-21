@@ -18,6 +18,11 @@ assert.ok(exists('app/robots.ts'), 'robots 생성 파일이 있어야 합니다.
 assert.ok(exists('app/sitemap.ts'), 'sitemap 생성 파일이 있어야 합니다.');
 
 const guide = read('app/guide/page.tsx');
+assert.equal(guide.match(/<GuideAd\s*\/>/g)?.length, 1);
+assert.ok(guide.indexOf('<GuideAd') > guide.indexOf('className="content-links"'));
+for (const file of ['app/page.tsx', 'app/centers/[code]/page.tsx', 'app/stops/page.tsx', 'app/updates/page.tsx']) {
+  assert.doesNotMatch(read(file), /<GuideAd\b|adsbygoogle/);
+}
 assert.match(guide, /노선 조회 방법/);
 assert.match(guide, /데이터 출처/);
 assert.match(guide, /비공식/);

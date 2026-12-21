@@ -112,8 +112,60 @@ class ManualUpdateTest(unittest.TestCase):
             self.assertEqual(routes, {"r1": original, "r2": updated, "r3": updated})
             self.assertEqual(len(data_file.read_text(encoding='utf-8').splitlines()), 1)
             self.assertTrue((queue / "conflicts/1.json").exists())
-            self.assertEqual(len(load_json(data_dir / "shuttle_changelog.json", {})["entries"]), 1)
+            entry, = load_json(data_dir / "shuttle_changelog.json", {})["entries"]
+            self.assertEqual(entry["timeChanges"], [
+                dict(fc="FC", shift="day", route="r3", name="A", previous="07:00", current="07:45")
+            ])
+            self.assertEqual(entry["stopChanges"][0]["before"], original[0])
+            self.assertEqual(entry["stopChanges"][0]["after"], updated[0])
             self.assertEqual(apply_queue(root), 0)
+
+    def test_queue_time_changes_only_reflect_the_published_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "public/data"
+            data_dir.mkdir(parents=True)
+            queue = root / "manual_queue"
+            queue.mkdir()
+            original = [{"Name": "정류장", "Order": 1, "Time": "07:00"}]
+            write_json(data_dir / "shuttle_data.json", {
+                "FC": {"shifts": {"day": {"r1": original, "r2": original}}}
+            })
+            changes = [
+                {"fc": "FC", "shift": "day", "route": route, "stops": [dict(original[0], Time=value)]}
+                for route, value in (("r1", "07:10"), ("r1", "07:20"), ("r2", "07:05"), ("r2", "07:00"))
+            ]
+            write_json(queue / "1.json", {"changes": changes})
+            self.assertEqual(apply_queue(root), 1)
+            entry, = load_json(data_dir / "shuttle_changelog.json", {})["entries"]
+            self.assertEqual(entry["timeChanges"], [
+                dict(fc="FC", shift="day", route="r1", name="정류장", previous="07:00", current="07:20")
+            ])
+            self.assertEqual(len(entry["stopChanges"]), 4)
+
+    def test_queue_matches_published_boarding_instructions_and_ignores_whitespace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "public/data"
+            data_dir.mkdir(parents=True)
+            queue = root / "manual_queue"
+            queue.mkdir()
+            original = dict(Name="정류장 10m앞", Order=1, Time="07:18", Address="합정동 977")
+            write_json(data_dir / "shuttle_data.json", {
+                "FC": {"shifts": {"day": {"r1": [original], "r2": [original]}}}
+            })
+            changes = [
+                {"fc": "FC", "shift": "day", "route": route, "stops": [dict(original, Name=value)]}
+                for route, value in (("r1", "정류장 옆"), ("r1", "정류장 10m뒤"), ("r2", "정류장 10m 앞"))
+            ]
+            write_json(queue / "1.json", {"changes": changes})
+            self.assertEqual(apply_queue(root), 1)
+            entry, = load_json(data_dir / "shuttle_changelog.json", {})["entries"]
+            self.assertEqual(entry["timeChanges"], [])
+            self.assertEqual(entry["boardingChanges"], [
+                dict(fc="FC", shift="day", route="r1", order=1, time="07:18",
+                     previous="정류장 10m앞", current="정류장 10m뒤")
+            ])
 
 
 if __name__ == "__main__":

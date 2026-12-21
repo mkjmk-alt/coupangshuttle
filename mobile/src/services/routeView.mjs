@@ -38,6 +38,7 @@ export function resolveSavedRoutes(index, routes) {
 
 export function stopNotice(stop) {
   const note = stop.Remarks || stop.Info || '';
+  if (/^위치 확인 필요/.test(note)) return '하차 위치 확인 필요';
   if (/^운행 확인 필요/.test(note)) return '운행 확인 필요';
   if (/운행\s*예정/.test(stop['Route Name'] || '') || /^운행 예정/.test(note)) return '운행 예정 · 참고 위치';
   return note.includes('참고 위치') ? '참고 위치' : '';
@@ -60,6 +61,7 @@ export function restoreSavedRoutes(raw) {
       id, centerCode: item.centerCode, shift: item.shift, route: item.route,
       centerName: typeof item.centerName === 'string' && item.centerName.trim() ? item.centerName : item.centerCode,
       savedAt: typeof item.savedAt === 'string' ? item.savedAt : '',
+      ...(typeof item.seenId === 'string' && item.seenId ? { seenId: item.seenId } : {}),
     });
   }
   return { routes, skipped: items.length !== routes.length };

@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/utils/siteUrl';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -11,7 +12,7 @@ import 'leaflet/dist/leaflet.css';
 
 export const metadata: Metadata = {
   icons: { apple: { url: '/apple-icon.png', sizes: '180x180', type: 'image/png' } },
-  metadataBase: new URL('https://coupangshuttle.pages.dev'),
+  metadataBase: new URL(SITE_URL),
   title: '물류센터 셔틀맵 | 쿠팡 물류센터 셔틀 노선 안내',
   description: '쿠팡 물류센터 근무자를 위한 비공식 셔틀 노선·정류장 참고 안내 서비스',
   alternates: {

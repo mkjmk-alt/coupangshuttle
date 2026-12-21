@@ -1,5 +1,6 @@
 import hashlib
 import json
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -85,6 +86,115 @@ class DeploymentInputTest(unittest.TestCase):
         self.assertEqual(result[1]['Remarks'], stops[1]['Remarks'])
         self.assertIn('37.01,127', result[1]['Kakao Map'])
         self.assertNotIn('속도', result[2]['Remarks'])
+
+    def test_time_history_matches_unique_stops_across_insertions_and_omits_raw_fields(self):
+        previous = self.data['A']['shifts']['day']['bus']
+        previous[:] = [
+            dict(Order=1, Name='온수역 8번출구', Time='5:40', Address='온수동  119', Remarks='internal'),
+            dict(Order=2, Name='광명사거리역', Time='05:52'),
+        ]
+        updated = deepcopy(self.data)
+        updated['A']['shifts']['day']['bus'] = [
+            dict(Order=1, Name='첫 정류장', Time='05:30'),
+            dict(previous[0], Order=2, Address='온수동 119', Time='05:55'),
+            dict(previous[1], Order=3, Time='06:09'),
+        ]
+        with patch.object(shuttle_merger, 'CHANGELOG_FILE', self.root / 'history.json'):
+            entry, = shuttle_merger.build_change_log('2026-12-19 14:01', self.data, updated)['entries']
+        self.assertEqual(entry['timeChanges'], [
+            dict(fc='A', shift='day', route='bus', name='온수역 8번출구', previous='05:40', current='05:55'),
+            dict(fc='A', shift='day', route='bus', name='광명사거리역', previous='05:52', current='06:09'),
+        ])
+        self.assertNotIn('timeChangesTruncated', entry)
+        self.assertEqual(entry['stats'], shuttle_merger.summarize_data_changes(self.data, updated)['stats'])
+
+    def test_time_history_excludes_ambiguous_or_unverified_changes(self):
+        original, = self.data['A']['shifts']['day']['bus']
+        changed = dict(original, Time='08:10')
+        for stops in (
+            [dict(changed, Name='replacement')],
+            [dict(changed, Address='different place')],
+            [changed, dict(changed, Order=2, Time='08:30')],
+            [dict(changed, Time='08:60')],
+            [dict(changed, timeNeedsCheck=True)],
+            [dict(changed, Time='8:01')],
+        ):
+            updated = {'A': {'shifts': {'day': {'bus': stops}, 'night': {'bus': [changed]}}}}
+            with self.subTest(stops=stops):
+                self.assertEqual(shuttle_merger.collect_time_changes(self.data, updated), [])
+                self.assertEqual(shuttle_merger.collect_time_changes(updated, self.data), [])
+
+    def test_time_history_suppresses_return_numbering_but_keeps_midnight_timetables(self):
+        def route(times):
+            stops = [dict(Order=i + 1, Name='역' + str(i), Time=t) for i, t in enumerate(times)]
+            return {'A': {'shifts': {'오후조(퇴근만 운행)': {'bus': stops}}}}
+
+        timetable = route(['23:55', '00:05', '00:20', '00:30'])
+        for first in (0, 1):
+            fake = route([f'00:0{i + first}' for i in range(4)])
+            self.assertEqual(shuttle_merger.collect_time_changes(timetable, fake), [])
+            self.assertEqual(shuttle_merger.collect_time_changes(fake, timetable), [])
+        changed = route(['00:00', '00:05', '00:20', '00:30'])
+        row, = shuttle_merger.collect_time_changes(timetable, changed)
+        self.assertEqual((row['previous'], row['current']), ('23:55', '00:00'))
+
+    def test_time_detail_limit_keeps_the_full_change_counts(self):
+        stops = self.data['A']['shifts']['day']['bus']
+        stops.append(dict(Order=2, Name='next', Time='08:10'))
+        updated = deepcopy(self.data)
+        for stop in updated['A']['shifts']['day']['bus']:
+            stop['Time'] = stop['Time'].replace('08:', '09:')
+        with patch.multiple(shuttle_merger, CHANGELOG_FILE=self.root / 'history.json', MAX_TIME_CHANGES=1):
+            entry, = shuttle_merger.build_change_log('2026-12-19 14:01', self.data, updated)['entries']
+        self.assertEqual(entry['stats']['stopsChanged'], 2)
+        self.assertEqual(len(entry['timeChanges']), 1)
+        self.assertTrue(entry['timeChangesTruncated'])
+
+    def test_return_midnight_and_route_only_markers_are_not_published_as_changes(self):
+        actual = [dict(Order=i, Name='역' + str(i), Time=f'23:0{i}', Address='주소') for i in range(1, 5)]
+        midnight = [dict(stop, Time='00:00') for stop in actual[:2]]
+        sequence = [dict(stop, Time=f'00:0{i}') for i, stop in enumerate(actual)]
+        for shift, route in [('오후조', '버스(퇴근 편도)'), ('퇴근만 운행', '일반')]:
+            for fake in [midnight, sequence]:
+                verified = actual[:len(fake)]
+                for before, after in [(verified, fake), (fake, verified), (fake, [dict(s, Name='수정') for s in fake])]:
+                    self.assertEqual(shuttle_merger.collect_route_changes('A', shift, route, before, after), ([], []))
+        times, _ = shuttle_merger.collect_route_changes('A', '주간조', '일반', actual[:2], midnight)
+        self.assertEqual(len(times), 2)
+
+    def test_boarding_instructions_match_only_a_unique_order_address_and_time(self):
+        old = dict(Order=2, Name='버스정류장 10m앞', Address='합정동  977', Latitude='36.989948', Time='7:18')
+        new = dict(old, Order='2', Name='버스정류장 10m뒤', Address='합정동 977', Latitude='36.989853', Time='07:18')
+        before = {'ANS8': {'shifts': {'주간조': {'평택/안성공도': [old]}}}}
+        after = {'ANS8': {'shifts': {'주간조': {'평택/안성공도': [new]}}}}
+        with patch.object(shuttle_merger, 'CHANGELOG_FILE', self.root / 'history.json'):
+            entry, = shuttle_merger.build_change_log('2026-12-19 14:01', before, after)['entries']
+        self.assertEqual(entry['timeChanges'], [])
+        self.assertEqual(entry['boardingChanges'], [
+            dict(fc='ANS8', shift='주간조', route='평택/안성공도', order=2, time='07:18',
+                 previous=old['Name'], current=new['Name'])
+        ])
+        for stops in (
+            [dict(new, Name='버스 정류장 10m 앞')], [dict(new, Address='다른 주소')], [dict(new, Time='07:19')],
+            [dict(new, Order=3)], [dict(new, timeNeedsCheck=True)], [new, new], [dict(new, Name='')],
+        ):
+            for prior, next_stops in [([old], stops), (stops, [old])]:
+                _, boarding = shuttle_merger.collect_route_changes('A', 'day', 'r', prior, next_stops)
+                self.assertEqual(boarding, [])
+        limited = {}
+        with patch.object(shuttle_merger, 'MAX_TIME_CHANGES', 1):
+            shuttle_merger.attach_time_changes(limited, [], entry['boardingChanges'] * 2)
+        self.assertEqual(limited['boardingChanges'], entry['boardingChanges'])
+        self.assertTrue(limited['boardingChangesTruncated'])
+        self.assertNotIn('timeChangesTruncated', limited)
+
+    def test_history_byte_limit_keeps_complete_unicode_records(self):
+        change = dict(fc='A', shift='주간조', route='청주', name='출발', previous='07:25', current='07:30')
+        entry = {}
+        with patch.object(shuttle_merger, 'MAX_TIME_CHANGE_BYTES', 512):
+            shuttle_merger.attach_time_changes(entry, [change, dict(change, name='위치' * 100)])
+        self.assertEqual(entry['timeChanges'], [change])
+        self.assertTrue(entry['timeChangesTruncated'])
 
     def test_no_derived_link_change_can_erase_manual_location(self):
         base = dict(Order=1, Name='Station', Latitude=37, Longitude=127, **{'Kakao Map': 'old'})

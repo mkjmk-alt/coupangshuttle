@@ -32,6 +32,7 @@ export type SavedRoute = {
   shift: string;
   route: string;
   savedAt: string;
+  seenId?: string;
 };
 
 export type TabId = 'map' | 'stops' | 'saved' | 'more';

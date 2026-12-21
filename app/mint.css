@@ -43,7 +43,14 @@
 }
 #desktop-more-panel { right: calc(50% - 307px); width: 285px; }
 #saved-routes :is(p,a) { font-size: 15px; line-height: 1.65; padding-block: 12px; word-break: keep-all; overflow-wrap: anywhere; }
-.saved-entry { justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--soft-line); }
+#saved-routes { max-height: calc(100dvh - 110px); overflow: auto; overscroll-behavior: contain; }
+.saved-row { border-bottom: 1px solid var(--soft-line); }
+.saved-entry { justify-content: space-between; gap: 12px; }
+.saved-transfer { display: flex; gap: 8px; margin: 12px 0 2px; }
+.saved-transfer button { background: #edf7f4; color: #006450; padding: 8px; border-radius: 10px; font-size: 14px; min-height: 44px; flex: 1; font-weight: 700; }
+.saved-transfer button:disabled { background: #f4f6f6; color: #798987; }
+.saved-preview { font-size: 14px; overflow: auto; max-height: 200px; }
+.saved-preview li { padding-block: 6px; border-bottom: 1px solid var(--soft-line); }
 .saved-entry button { min-height: 44px; flex: none; color: var(--coral-dark); font-size: 14px; }
 .site-footer { background: white; }
 .footer-grid, .footer-meta { max-width: 1180px; margin-inline: auto; }

@@ -86,7 +86,7 @@ export default function Home() {
             </Link>
             <Link href="/updates" className="resource-link">
               <strong>데이터 변경 이력</strong>
-              <p>최근에 바뀐 센터·노선·정류장 범위를 확인하세요.</p>
+              <p>내 정류장의 시각이 언제, 몇 분 바뀌었는지 확인하세요.</p>
             </Link>
           </div>
         </section>

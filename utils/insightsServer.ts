@@ -6,6 +6,7 @@ import {
   kstDay,
   periodSummary,
   products,
+  readOfferKey,
   surveyOptions,
   type Income,
   type MetricRow,
@@ -226,11 +227,15 @@ export function parseEvent(body: Record<string, unknown>) {
         break;
       case 'start':
       case 'compare':
+      case 'catalogOpen':
         if (key === '') return { kind, key };
+        break;
+      case 'firstClick':
+        if (readOfferKey(key)?.placement) return { kind, key };
         break;
       case 'impression':
       case 'click':
-        if (Object.hasOwn(products, key)) return { kind, key };
+        if (readOfferKey(key)) return { kind, key };
         break;
       case 'ad':
         if (['requested', 'filled', 'unfilled', 'error'].includes(key)) return { kind, key };

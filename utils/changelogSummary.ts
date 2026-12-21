@@ -1,5 +1,24 @@
 import fs from 'node:fs';
 
+export interface TimetableChange {
+  fc: string;
+  shift: string;
+  route: string;
+  name: string;
+  previous: string;
+  current: string;
+}
+
+export interface BoardingChange {
+  fc: string;
+  shift: string;
+  route: string;
+  order: number;
+  time: string;
+  previous: string;
+  current: string;
+}
+
 export interface PublicChangeEntry {
   id: string;
   timestamp: string;
@@ -7,6 +26,10 @@ export interface PublicChangeEntry {
   sourceLabel: string;
   summary: string;
   affectedCenters: string[] | null;
+  timeChanges: TimetableChange[];
+  timeChangesTruncated: boolean;
+  boardingChanges: BoardingChange[];
+  boardingChangesTruncated: boolean;
   centersAdded: number | null;
   centersChanged: number | null;
   centersRemoved: number | null;
@@ -28,6 +51,10 @@ interface RawChangelogEntry {
   source?: unknown;
   summary?: unknown;
   affectedCenters?: unknown;
+  timeChanges?: unknown;
+  timeChangesTruncated?: unknown;
+  boardingChanges?: unknown;
+  boardingChangesTruncated?: unknown;
   stats?: unknown;
 }
 
@@ -42,6 +69,33 @@ function textValue(value: unknown): string {
 
 function numberValue(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+// The editor also stores raw stop records. Only expose the public detail fields.
+const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function publicTimeChanges(value: unknown): TimetableChange[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 500).flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const { fc, shift, route, name, previous, current } = item;
+    if (![fc, shift, route, name, previous, current].every(textValue)
+        || !clock.test(previous) || !clock.test(current) || previous === current) return [];
+    // Route keys can contain trailing spaces. Preserve them for timetable links.
+    return [{ fc, shift, route, name, previous, current }];
+  });
+}
+
+function publicBoardingChanges(value: unknown): BoardingChange[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 500).flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const { fc, shift, route, order, time, previous, current } = item;
+    if (![fc, shift, route, time, previous, current].every(textValue)
+        || !numberValue(order) || !clock.test(time)
+        || previous.replace(/\s/g, '') === current.replace(/\s/g, '')) return [];
+    return [{ fc, shift, route, order, time, previous, current }];
+  });
 }
 
 function timestampValue(value: unknown): string {
@@ -71,6 +125,10 @@ function summarizeEntry(entry: RawChangelogEntry): PublicChangeEntry | null {
     sourceLabel: SOURCE_LABELS[source] ?? '데이터 변경',
     summary: textValue(entry.summary) || '변경 내역 요약이 없습니다.',
     affectedCenters,
+    timeChanges: publicTimeChanges(entry.timeChanges),
+    timeChangesTruncated: entry.timeChangesTruncated === true,
+    boardingChanges: publicBoardingChanges(entry.boardingChanges),
+    boardingChangesTruncated: entry.boardingChangesTruncated === true,
     centersAdded: numberValue(stats.centersAdded),
     centersChanged: numberValue(stats.centersChanged),
     centersRemoved: numberValue(stats.centersRemoved),

@@ -1,7 +1,7 @@
+import { SITE_URL } from '@/utils/siteUrl';
 import type { MetadataRoute } from 'next';
 import { getCenterCodes, readDataMetadata } from '@/utils/centerDirectory';
 
-const SITE_URL = 'https://coupangshuttle.pages.dev';
 const FALLBACK_REVIEWED = '2026-09-15';
 
 function getLastModified(): string {

@@ -1,3 +1,4 @@
+import { createBoardingIndex } from '../shared/boardingSearch.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -62,6 +63,7 @@ const indexJson = JSON.stringify({
   centers: indexCenters,
 });
 await writeFile(indexPath, indexJson);
+await writeFile(path.join(dataDirectory, 'boarding.json'), JSON.stringify(createBoardingIndex(sourceData, sourceVersion)));
 
 const formatSize = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
 console.log(

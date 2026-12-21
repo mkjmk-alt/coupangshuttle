@@ -5,30 +5,29 @@
   border-radius: 20px;
   padding: clamp(16px, 2vw, 24px);
   color: var(--ink);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 18px 26px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
 }
-.heading { display: flex; flex: 1 1 390px; gap: 16px; align-items: center; }
+.heading { position: relative; display: flex; gap: 12px; align-items: center; }
 .art { flex: none; transform: rotate(-8deg); filter: drop-shadow(0 6px 5px #00645220); }
 .label { font-size: 13px; font-weight: 720; color: var(--primary-dark); }
-.heading h2 { font-weight: 780; font-size: 22px; line-height: 1.35; letter-spacing: -.04em; margin: 3px 0 6px; }
-.heading p { font-size: 13px; line-height: 1.6; color: #405e58; margin: 0; word-break: keep-all; }
-.list { flex: 1 1 310px; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,242px),1fr)); gap: 10px; }
-.list:has(> :nth-child(2)) { flex-basis: 545px; }
-.list:has(> :nth-child(3)), .filters + .list { flex-basis: 100%; }
+.heading h2 { font-weight: 780; font-size: 22px; line-height: 1.35; letter-spacing: -.04em; margin: 2px 0 0; }
+.toggle {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin-left: auto;
+  font-weight: 720; font-size: 14px; color: var(--primary-dark); white-space: nowrap;
+}
+.toggle::after { content: ""; position: absolute; inset: 0; }
+.toggle[aria-expanded=true] svg, .more[aria-expanded=true] svg { transform: rotate(180deg); }
+.disclosure { font-size: 13px; line-height: 1.6; color: #405e58; margin: 0; word-break: keep-all; }
+.list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,242px),1fr)); gap: 10px; }
 .bag .more, .filters button {
   color: var(--primary-dark); background: white; font-size: 14px; font-weight: 680;
   border: 1px solid #bfdbd1; border-radius: 12px; padding: 8px 14px; min-height: 44px;
 }
-.bag .more { margin-left: auto; display: inline-flex; align-items:center; justify-content:center; gap: 10px; }
-.shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.shortcuts .more { flex: 1 0 auto; }
-.shortcuts .more:not(:last-child) { background: var(--primary-dark); color: white; }
-.notice { flex: 1 1 100%; font-size: 14px; color: #355954; line-height: 1.6; margin: 0; word-break: keep-all; }
-.bag .more span { font-size: 18px; line-height: 1; }
-.filters { flex: 1 1 100%; min-width:0; display: grid; gap: 12px; }
+.bag .more { display: inline-flex; align-items:center; justify-content:center; gap: 10px; }
+.notice { font-size: 13px; color: #355954; line-height: 1.6; margin: 0; word-break: keep-all; }
+.filters { min-width:0; display: grid; gap: 12px; }
 .tools,.groups { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tools input[type=search] {
   width:100%; max-width:460px; flex: 1 1 200px; min-width: 0; border:1px solid #bcd9d1;
@@ -36,11 +35,8 @@
 }
 .tools span,.filters p {font-size:14px; color:#355954;}
 .filters button[aria-pressed=true], .bag .more:hover { color:white; background:var(--primary-dark); border-color:var(--primary-dark); }
-.filters + .list:empty {display:none;}
+.list:empty { display:none; }
 @container(max-width:540px) {
-  .shortcuts { width: 100%; }
-  .shortcuts .more { font-size: 13px; padding: 7px 10px; }
-  .bag .more:last-child { width: 100%; }
   .filters .groups button { flex: 1 0 auto; font-size: 13px; padding: 7px 10px; }
 }
 @container (min-width: 760px) {
@@ -77,9 +73,18 @@ a.item:hover, a.item:focus-visible { border-color: var(--mint); box-shadow: 0 4p
   .coupon button,.code,.survey button { width: 100%; text-align: center; }
 }
 @container (max-width: 470px) {
-  .heading { align-items: flex-start; gap: 10px; }
-  .art svg { width: 40px; height: 45px; }
-  .heading h2 { font-size: 20px; }
-  .heading p { margin-left: -50px; padding-top: 4px; }
-  .item { padding: 12px; gap: 10px; }
+  .heading { gap: 10px; }
+  .art svg { width: 36px; height: 40px; }
+  .heading h2 { font-size: 19px; }
+  .toggle { font-size: 13px; }
+  .disclosure,.notice,.label,.item small { font-size: 12px; }
+  .bag .more { font-size: 15px; }
+  .item { padding: 11px; gap: 10px; }
+  .item strong { font-size: 15px; }
+  .icon { width: 40px; height: 40px; font-size: 22px; }
+}
+@container (max-width: 260px) {
+  .heading { gap: 6px; }
+  .art svg { width: 30px; }
+  .heading h2 { font-size: 17px; }
 }

@@ -19,7 +19,10 @@ const hooks = registerHooks({
 });
 const api = await import('../app/api/insights/route.ts');
 const admin = await import('../app/api/editor/insights/route.ts');
-const { kstDay, addDays, visitKind, summarize, rankOffers, productInfo, periodSummary } = await import('../utils/insights.ts');
+const {
+  kstDay, addDays, visitKind, summarize, rankOffers, featuredOffers, filterOffers, offerGroups,
+  productInfo, periodSummary, createOfferTracker,
+} = await import('../utils/insights.ts');
 hooks.deregister();
 
 const url = 'https://example.test';
@@ -71,6 +74,51 @@ test('comparison works without a timer, local storage, external visit or ad mess
   assert.doesNotMatch(readFileSync('app/privacy/page.tsx', 'utf8'), /비교 기능의 일시 해제/);
 });
 
+test('the timetable offers a snack and work shoes, filling missing slots from the active catalog', () => {
+  const product = (id, enabled = true) => ({ id, enabled, url: 'https://example.test/' + id });
+  const preview = (...offers) => featuredOffers(rankOffers(offers, '야간조', 12), '야간조', '2026-12-01').map((o) => o.id);
+  assert.deepEqual(preview(product('winter'), product('battery'), product('k236'), product('choco')), ['choco', 'k236']);
+  assert.deepEqual(preview(product('choco', false), product('k236', false), product('twist'), product('k214')), ['twist', 'k214']);
+  assert.deepEqual(preview(product('winter'), product('choco'), { ...product('k236'), url: '' }), ['choco', 'winter']);
+  assert.deepEqual(preview(product('battery'), product('winter'), product('socks')), ['winter', 'battery']);
+  assert.deepEqual(preview(product('k214')), ['k214']);
+  assert.deepEqual(preview(product('twist', false)), []);
+});
+
+test('first clicks use only seen products in the same placement and KST day, preserving legacy totals', () => {
+  const tracker = createOfferTracker();
+  const day = '2026-12-21';
+  const key = 'featured:choco';
+  assert.equal(tracker.click(key, day), 'click', 'below the visibility threshold');
+  assert.equal(tracker.impression(key, day), true);
+  assert.equal(tracker.click(key, day), 'firstClick');
+  assert.equal(tracker.impression(key, day), false, 'same card after filtering or reopening');
+  assert.equal(tracker.click(key, day), 'click');
+  assert.equal(tracker.impression('catalog:choco', day), true);
+  assert.equal(tracker.click('catalog:choco', day), 'firstClick');
+  assert.equal(tracker.impression(key, addDays(day, 1)), true);
+  assert.equal(tracker.click(key, addDays(day, 1)), 'firstClick');
+  const legacy = [
+    { day, kind: 'click', key: 'choco', count: 7 },
+    { day, kind: 'impression', key: 'choco', count: 5 },
+  ];
+  assert.equal(periodSummary(legacy, []).measuredImpressions, 0);
+  const rows = [
+    ...legacy,
+    { day, kind: 'impression', key, count: 1 },
+    { day, kind: 'firstClick', key, count: 1 },
+    { day, kind: 'click', key, count: 1 },
+    { day, kind: 'impression', key: 'catalog:choco', count: 3 },
+    { day, kind: 'firstClick', key: 'catalog:choco', count: 2 },
+  ];
+  const s = summarize(rows, []);
+  assert.deepEqual(s.offers.choco, { impressions: 9, clicks: 11, measuredImpressions: 4, firstClicks: 3 });
+  assert.deepEqual(s.placements.featured, { impressions: 1, clicks: 2, measuredImpressions: 1, firstClicks: 1 });
+  const period = periodSummary(rows, []);
+  assert.equal(period.clicks, 11);
+  assert.equal(period.firstClicks / period.measuredImpressions, 0.75);
+});
+
 test('Korean days and anonymous visits distinguish page, session and returning browser', () => {
   const now = Date.parse('2026-12-18T15:00:00Z');
   assert.equal(kstDay(now), '2026-12-19');
@@ -116,6 +164,22 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal(rankOffers(offers, '주간조', 12)[0].id, 'winter');
   assert.equal(rankOffers(offers, '주간조', 7)[0].id, 'summer');
   assert.equal(rankOffers(offers, '야간조', 12)[1].id, 'battery');
+  const ranked = rankOffers(offers, '주간조', 12);
+  const picks = (day, shift = '주간조') => featuredOffers(ranked, shift, day).map((offer) => offer.id);
+  assert.deepEqual(picks('2026-12-01'), ['choco', 'k236']);
+  assert.deepEqual(picks('2026-12-01', '야간조'), ['twist', 'k214']);
+  assert.deepEqual(picks('2026-07-01'), ['crunky', 'k211']);
+  const rotation = Array.from({ length: 18 }, (_, i) => picks(addDays('2026-12-01', i)));
+  assert.equal(new Set(rotation.map(([snack]) => snack)).size, 18);
+  assert.equal(new Set(rotation.map(([, shoes]) => shoes)).size, 3);
+  assert.equal(ranked.length, 70);
+  assert.deepEqual(offerGroups('choco'), ['간식', '한입 간식']);
+  assert.equal(filterOffers(offers, '한입 간식', '').length, 18);
+  assert.equal(filterOffers(offers, '', '한입 간식').length, 18);
+  for (const category of ['간식', '한입 간식', '']) {
+    assert.deepEqual(filterOffers(offers, category, '자유 시간 미니').map((offer) => offer.id), ['choco']);
+  }
+  assert.deepEqual(filterOffers(offers, 'KCs 안전화', 'k236').map((offer) => offer.id), ['k236']);
   const group = (name) => offers.filter((o) => productInfo[o.id].group === name);
   assert.equal(group('한입 간식').length, 17);
   assert.deepEqual(group('KCs 안전화').map((o) => [o.title, o.description.split('KCs ')[1]]), [
@@ -186,6 +250,12 @@ test('only valid events, separate private settings and real amounts, no writes w
     { kind: 'view', key: 'user@example.org' },
     { kind: 'click', key: 'https://example.org' },
     { kind: 'click', key: 'toString' },
+    { kind: 'click', key: 'featured:toString' },
+    { kind: 'impression', key: 'featured:choco:private' },
+    { kind: 'firstClick', key: 'choco' },
+    { kind: 'firstClick', key: 'unknown:choco' },
+    { kind: 'firstClick', key: 'catalog:choco', shift: '주간조' },
+    { kind: 'catalogOpen', key: 'private' },
     { kind: 'start', count: 5000 },
     { kind: 'income' },
     { kind: 'center', key: 'KKW1', route: 'private' },
@@ -263,6 +333,23 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal(totals.reportClicks, 20);
   assert.equal(totals.compared, 1);
   assert.equal(totals.started, 1);
+  for (const event of [
+    { kind: 'impression', key: 'featured:choco' },
+    { kind: 'firstClick', key: 'featured:choco' },
+    { kind: 'click', key: 'featured:choco' },
+    { kind: 'catalogOpen' },
+    { kind: 'impression', key: 'catalog:choco' },
+  ]) {
+    assert.equal((await send(event)).status, 204, JSON.stringify(event));
+  }
+  const measured = summarize((await (await read()).json()).rows, []);
+  assert.equal(measured.catalogOpens, 1);
+  assert.equal(measured.impressions, 3);
+  assert.equal(measured.clicks, 3);
+  assert.equal(measured.measuredImpressions, 2);
+  assert.equal(measured.firstClicks, 1);
+  assert.equal(measured.placements.featured.clicks, 2);
+  assert.equal(measured.placements.catalog.impressions, 1);
   assert.equal((await save({ income: { ...day, partners: 0 }, revision: result.income[0].revision })).status, 200);
   assert.equal((await (await read()).json()).income[0].partners, 0);
   const settingsAfter = result.settings;

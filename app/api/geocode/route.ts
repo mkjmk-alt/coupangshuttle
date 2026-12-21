@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/utils/siteUrl';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'edge';
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest) {
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.7',
-        'User-Agent': 'FulfillmentShuttleMap/1.0 (https://coupangshuttle.pages.dev/)',
+        'User-Agent': `FulfillmentShuttleMap/1.0 (${SITE_URL}/)`,
       },
       next: { revalidate: 86400 },
     });

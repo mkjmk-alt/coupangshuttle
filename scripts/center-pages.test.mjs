@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { passengerStops } from '../shared/passengerStops.mjs';
 
 const root = process.cwd();
 
@@ -36,7 +37,53 @@ assert.match(detailPage, /generateStaticParams/);
 assert.match(detailPage, /generateMetadata/);
 assert.match(detailPage, /notFound/);
 assert.match(detailPage, /summarizeCenter/);
-assert.ok(detailPage.includes('/stops?center='));
+assert.doesNotMatch(detailPage, /\/stops\?center=/);
+assert.match(detailPage, /sort\(compareShifts\)/);
+assert.match(detailPage, /sort\(compareNames\)/);
+assert.match(detailPage, /getLocationWarning\(stop\)/);
+assert.doesNotMatch(detailPage, /GuideAd/);
+assert.match(detailPage, /passengerStops\(shift/);
+assert.match(detailPage, /getTimetableNotice\(stops\)/);
+
+const routes = read('components/CenterShiftRoutes.tsx');
+assert.match(routes, /정류장 상세 보기/);
+assert.match(routes, /노선명 검색/);
+assert.match(routes, /#route-results/);
+assert.match(routes, /미확인/);
+assert.match(routes, /center-location-warning/);
+assert.match(routes, /#report/);
+assert.match(routes, /getCenterRouteUrl\(code, selected.shift, activeRoute \?\? 'all'\)/);
+
+// Run after next build with npm run test:center-pages -- --built.
+// Only inspect main, never serialized React props or script content.
+if (process.argv.includes('--built')) {
+  const { parseTime, getStopCoordinates } = await import('../utils/dataSummary.ts');
+  const { resolveStopGuideFilters, getLocationWarning } = await import('../utils/stopGuideData.ts');
+  const centers = JSON.parse(read('public/data/shuttle_data.json'));
+  for (const [code, center] of Object.entries(centers)) {
+    const html = read(`.next/server/app/centers/${code}.html`);
+    const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] || '';
+    assert.ok(main, `${code} 센터 본문 누락`);
+    const { activeShift: shift, activeRoute: route } = resolveStopGuideFilters(center, '', '');
+    const rows = center.shifts?.[shift]?.[route];
+    if (!rows) continue;
+    const stops = passengerStops(shift, rows, route);
+    const expectedTimes = stops.map(({ Time }) =>
+      parseTime(Time) === null ? '미확인' : Time.trim().padStart(5, '0'));
+    const actualTimes = [...main.matchAll(/<(?:time dateTime="[^"]+"|span class="center-time-missing")>([^<]+)</gi)]
+      .map(match => match[1]);
+    assert.deepEqual(actualTimes, expectedTimes, `${code} 첫 노선의 시각 또는 순서 불일치`);
+    const query = new URLSearchParams({ center: code, shift, route }).toString().replaceAll('&', '&amp;');
+    assert.ok(main.includes(`href="/stops?${query}"`), `${code} 정류장 상세 링크 누락`);
+    const footer = main.match(/<div class="center-detail-actions">([\s\S]*?)<\/div>/)?.[1] || '';
+    assert.ok(footer.includes(`href="/stops?${query}"`), `${code} 하단 정류장 조회의 근무조 또는 노선 불일치`);
+    assert.equal((main.match(/class="center-location-warning"/g) ?? []).length,
+      stops.filter(getLocationWarning).length, `${code} 하차 위치 경고 표시 오류`);
+    const mappable = rows.some(row => getStopCoordinates(row.Latitude, row.Longitude));
+    assert.equal(main.includes(`href="/?${query}#route-results"`), mappable, `${code} 지도 링크 오류`);
+  }
+  console.log(`Checked ${Object.keys(centers).length} statically rendered center pages.`);
+}
 
 const stopGuide = read('components/StopGuide.tsx');
 assert.match(stopGuide, /URLSearchParams/);

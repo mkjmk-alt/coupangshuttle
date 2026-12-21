@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import {
   addDays,
   periodSummary,
+  placements,
   products,
   summarize,
   type Income,
@@ -15,6 +16,8 @@ import styles from './insights.module.css';
 const number = (n: number) => n.toLocaleString('ko-KR');
 const won = (n: number | null) => (n === null ? '미입력' : number(n) + '원');
 const percent = (n: number, d: number) => (d ? ((n * 100) / d).toFixed(1) + '%' : '—');
+const firstClickRate = ({ firstClicks, measuredImpressions }: { firstClicks: number; measuredImpressions: number }) =>
+  firstClicks > measuredImpressions ? '—' : percent(firstClicks, measuredImpressions);
 
 function byDay(report: Report) {
   const data = [];
@@ -51,6 +54,13 @@ function download(report: Report) {
       '알림 관심',
       '알림 보류',
       '알림 불필요',
+      '전체 보기 클릭',
+      '추천 노출',
+      '추천 총 클릭',
+      '추천 최초 클릭',
+      '전체 목록 노출',
+      '전체 목록 총 클릭',
+      '전체 목록 최초 클릭',
     ],
     ...byDay(report).map(({ day, stats: s, income: i }) => [
       day,
@@ -72,6 +82,13 @@ function download(report: Report) {
       s.survey.yes ?? 0,
       s.survey.maybe ?? 0,
       s.survey.no ?? 0,
+      s.catalogOpens,
+      s.placements.featured.impressions,
+      s.placements.featured.clicks,
+      s.placements.featured.firstClicks,
+      s.placements.catalog.impressions,
+      s.placements.catalog.clicks,
+      s.placements.catalog.firstClicks,
     ]),
   ];
   const file = new Blob(['\uFEFF', lines.map((row) => row.join(',')).join('\r\n')], {
@@ -191,7 +208,8 @@ function PeriodComparison({ report }: { report: Report }) {
     ['방문 수', (s) => (s.views ? number(s.sessions) + '회' : '—')],
     ['재방문 비율', (s) => percent(s.returning, s.visitors)],
     ['노선 비교 실행률', (s) => percent(s.compared, s.started)],
-    ['제휴 클릭률', (s) => percent(s.clicks, s.impressions)],
+    ['제휴 총 클릭', (s) => number(s.clicks) + '회'],
+    ['제휴 최초 클릭률', firstClickRate],
     ['구매 전환율', (s) => percent(s.purchases, s.reportClicks)],
     ['제휴 수수료', (s) => won(s.partners)],
     [
@@ -232,7 +250,8 @@ function PeriodComparison({ report }: { report: Report }) {
         </table>
       </div>
       <p>
-        집계가 없거나 비율을 계산할 수 없는 항목은 —로 표시합니다. 수수료와 구매 전환율은 수익 기록에 입력한 실적을
+        최초 클릭률은 추천과 전체 목록을 구분한 기록만 사용합니다. 비율을 계산할 수 없는 항목은 —로 표시합니다.
+        수수료와 구매 전환율은 수익 기록에 입력한 실적을
         사용합니다. 방문 1천 회당 수수료 옆에는 방문 수와 수수료가 모두 있는 날짜 수를 표시합니다.
       </p>
     </section>
@@ -241,6 +260,10 @@ function PeriodComparison({ report }: { report: Report }) {
 
 export function Overview({ report, centers }: { report: Report; centers: ShuttleData | null }) {
   const s = summarize(report.rows, report.income);
+  const [placement, setPlacement] = useState('');
+  const byProduct = placement
+    ? summarize(report.rows.filter((row) => row.key.startsWith(placement + ':')), []).offers
+    : s.offers;
   const offers = report.settings.offers.filter(
     (item) => s.offers[item.id] || (report.settings.enabled && item.enabled),
   );
@@ -286,8 +309,53 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
         <div className={styles.between}>
           <h2>출근 가방 성과</h2>
           <p>
-            노출 {number(s.impressions)} · 클릭 {number(s.clicks)}
+            노출 {number(s.impressions)} · 총 클릭 {number(s.clicks)} · 전체 보기 {number(s.catalogOpens)}회
           </p>
+        </div>
+        <div className={styles.scroll} tabIndex={0} role="region" aria-label="추천과 전체 목록의 성과 비교">
+          <table>
+            <thead>
+              <tr>
+                <th>위치</th>
+                <th>노출</th>
+                <th>총 클릭</th>
+                <th>최초 클릭</th>
+                <th>최초 클릭률</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(s.placements).map(([key, counts]) => (
+                <tr key={key}>
+                  <th scope="row">{placements[key as keyof typeof placements]}</th>
+                  <td>{number(counts.impressions)}</td>
+                  <td>{number(counts.clicks)}</td>
+                  <td>{number(counts.firstClicks)}</td>
+                  <td>{firstClickRate(counts)}</td>
+                </tr>
+              ))}
+              {(s.measuredImpressions < s.impressions || s.clicks > s.placements.featured.clicks + s.placements.catalog.clicks) && (
+                <tr>
+                  <th scope="row">이전 기록</th>
+                  <td>{number(s.impressions - s.measuredImpressions)}</td>
+                  <td>{number(s.clicks - s.placements.featured.clicks - s.placements.catalog.clicks)}</td>
+                  <td>—</td>
+                  <td>—</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p>
+          한 화면에서 같은 상품이 절반 이상 보이면 추천과 전체 목록에서 각각 한 번씩 노출로 셉니다.
+          최초 클릭률은 이 중 한 번이라도 클릭한 노출의 비율입니다. 반복 클릭과 노출 전 클릭은 총 클릭에만 포함합니다.
+          위치를 구분하기 전 기록은 최초 클릭률에서 제외합니다.
+        </p>
+        <div className={styles.between}>
+          <strong>품목별 성과</strong>
+          <select aria-label="품목별 노출 위치" value={placement} onChange={(event) => setPlacement(event.target.value)}>
+            <option value="">모든 위치와 이전 기록</option>
+            {Object.entries(placements).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
         </div>
         <div className={styles.scroll} tabIndex={0} role="region" aria-label="품목별 노출과 클릭">
           <table>
@@ -295,19 +363,21 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
               <tr>
                 <th>품목</th>
                 <th>노출</th>
-                <th>클릭</th>
-                <th>클릭률</th>
+                <th>총 클릭</th>
+                <th>최초 클릭</th>
+                <th>최초 클릭률</th>
               </tr>
             </thead>
             <tbody>
               {offers.map((offer) => {
-                const { impressions = 0, clicks = 0 } = s.offers[offer.id] ?? {};
+                const counts = byProduct[offer.id];
                 return (
                   <tr key={offer.id}>
                     <th scope="row">{offer.title || products[offer.id]}</th>
-                    <td>{number(impressions)}</td>
-                    <td>{number(clicks)}</td>
-                    <td>{percent(clicks, impressions)}</td>
+                    <td>{number(counts?.impressions ?? 0)}</td>
+                    <td>{number(counts?.clicks ?? 0)}</td>
+                    <td>{counts?.measuredImpressions ? number(counts.firstClicks) : '—'}</td>
+                    <td>{counts ? firstClickRate(counts) : '—'}</td>
                   </tr>
                 );
               })}
@@ -315,7 +385,7 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
           </table>
         </div>
         <p>
-          카드가 절반 이상 화면에 보이면 노출로 셉니다. 같은 품목의 링크를 교체해도 이전 집계는 유지됩니다. 비교
+          같은 품목의 링크를 교체해도 이전 집계는 유지됩니다. 비교
           실행률은 기간 중 비교함에 첫 노선을 담은 횟수 대비 첫 비교 실행 횟수입니다.
         </p>
       </section>

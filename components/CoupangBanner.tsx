@@ -1,32 +1,46 @@
 'use client';
 
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { kstDay, rankOffers, productInfo, type Offer } from '@/utils/insights';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createOfferTracker,
+  featuredOffers,
+  kstDay,
+  rankOffers,
+  productInfo,
+  type Offer,
+  type Placement,
+} from '@/utils/insights';
 import { useOfferFilter } from './OfferFilter';
 import { useSiteInsights } from './SiteInsights';
 import ShuttleIcon from './ShuttleIcon';
 import styles from './CoupangBanner.module.css';
 
-function Recommendation({ item, preview, seen }: { item: Offer; preview: boolean; seen: Set<string> }) {
+type Tracking = { preview: boolean; tracker: ReturnType<typeof createOfferTracker> };
+
+function Recommendation({ item, placement, preview, tracker }: Tracking & { item: Offer; placement: Placement }) {
   const link = useRef<HTMLAnchorElement>(null);
   const { track, stats } = useSiteInsights();
+  const key = placement + ':' + item.id;
 
   useEffect(() => {
     const element = link.current;
-    if (!element || preview || !stats || seen.has(item.id) || !('IntersectionObserver' in window)) return;
+    if (!element || preview || !stats || !('IntersectionObserver' in window)) return;
+    let active = true;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
-          seen.add(item.id);
-          track('impression', item.id);
+        if (active && entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
+          if (tracker.impression(key)) void track('impression', key);
           observer.disconnect();
         }
       },
       { threshold: 0.5 },
     );
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [item.id, preview, stats, track, seen]);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [key, preview, stats, track, tracker]);
 
   const body = (
     <>
@@ -48,7 +62,9 @@ function Recommendation({ item, preview, seen }: { item: Offer; preview: boolean
       target="_blank"
       rel="sponsored noopener noreferrer"
       ref={link}
-      onClick={() => track('click', item.id)}
+      onClick={() => {
+        if (stats) void track(tracker.click(key), key);
+      }}
     >
       {body}
       <span className="sr-only">쿠팡에서 보기 (새 창)</span>
@@ -56,21 +72,8 @@ function Recommendation({ item, preview, seen }: { item: Offer; preview: boolean
   );
 }
 
-export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift: string; preview?: boolean }) {
-  const ranked = rankOffers(offers, shift, Number(kstDay().slice(5, 7)));
-  const [expanded, setExpanded] = useState(false);
-  const [seen] = useState(() => new Set<string>());
-  const filter = useOfferFilter(ranked, preview ? '상품 미리보기' : '출근 가방');
-  const showAll = expanded && ranked.length > 6;
-  const heading = useRef<HTMLButtonElement>(null);
-  function toggle(event: MouseEvent<HTMLButtonElement>) {
-    filter.selectGroup(event.currentTarget.value);
-    setExpanded(!showAll);
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'center' });
-  }
-  if (!ranked.length) return null;
-  const visible = showAll ? filter.filtered : ranked.slice(0, 6);
+function BagPanel({ collapsible, children }: { collapsible: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(!collapsible);
   return (
     <section className={styles.bag} aria-label="오늘의 출근 가방">
       <div className={styles.heading}>
@@ -93,24 +96,52 @@ export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift
         <div>
           <div className={styles.label}>광고 · 쿠팡 파트너스</div>
           <h2>오늘의 출근 가방</h2>
-          <p>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
         </div>
-      </div>
-      {ranked.length > 6 && (
-        <div className={styles.shortcuts}>
-          {!showAll && (['한입 간식', 'KCs 안전화'] as const).filter((g) => filter.groups.includes(g)).map((g) => (
-            <button key={g} type="button" className={styles.more} value={g} onClick={toggle}>
-              {g}
-            </button>
-          ))}
-          <button ref={heading} className={styles.more} type="button" aria-expanded={showAll} onClick={toggle}>
-            {showAll ? '추천 6개만 보기' : '상품 ' + ranked.length + '개 전체 보기'}
-            <span aria-hidden="true">{showAll ? '⌃' : '⌄'}</span>
+        {collapsible && (
+          <button type="button" className={styles.toggle} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="sr-only">오늘의 출근 가방 </span>
+            {open ? '접기' : '펼치기'} <ShuttleIcon name="down" />
           </button>
-        </div>
-      )}
+        )}
+      </div>
+      {open && children}
+    </section>
+  );
+}
+
+function BagProducts({ ranked, featured, preview, tracker }: Tracking & { ranked: Offer[]; featured: Offer[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const { track, stats } = useSiteInsights();
+  const filter = useOfferFilter(ranked, preview ? '상품 미리보기' : '출근 가방');
+  const heading = useRef<HTMLButtonElement>(null);
+  const hasMore = ranked.length > featured.length;
+  const showAll = expanded && hasMore;
+  const visible = showAll ? filter.filtered : featured;
+
+  function toggle() {
+    if (!preview && stats && !showAll) void track('catalogOpen');
+    filter.clear();
+    setExpanded(!showAll);
+    // The toggle moves above the filters when the full catalog opens.
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true });
+      heading.current?.scrollIntoView({ block: 'center' });
+    });
+  }
+
+  const trigger = hasMore && (
+    <button ref={heading} className={styles.more} type="button" aria-expanded={showAll} onClick={toggle}>
+      {showAll ? '추천 ' + featured.length + '개만 보기' : '상품 ' + ranked.length + '개 전체 보기'}
+      <ShuttleIcon name="down" />
+    </button>
+  );
+  const shoes = visible.some((item) => productInfo[item.id].group === 'KCs 안전화');
+  return (
+    <>
+      <p className={styles.disclosure}>이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+      {showAll && trigger}
       {showAll && filter.controls}
-      {visible.some((item) => productInfo[item.id].group === 'KCs 안전화') && (
+      {showAll && shoes && (
         <p className={styles.notice}>
           안전화 인증번호는 모델별 대표 번호입니다. 구매 전 판매 페이지에서 선택한 모델과 사이즈, KCs 표시를 확인하고
           근무지의 안전화 기준에 맞는지 확인하세요.
@@ -118,19 +149,42 @@ export function Bag({ offers, shift, preview = false }: { offers: Offer[]; shift
       )}
       <div className={styles.list}>
         {visible.map((item) => (
-          <Recommendation key={item.id} item={item} preview={preview} seen={seen} />
+          <Recommendation
+            key={item.id}
+            item={item}
+            placement={showAll ? 'catalog' : 'featured'}
+            preview={preview}
+            tracker={tracker}
+          />
         ))}
       </div>
-      {showAll && filter.filtered.length > 6 && (
+      {!showAll && shoes && <p className={styles.notice}>구매 전 모델별 KCs 표시와 근무지 기준을 확인하세요.</p>}
+      {!showAll && trigger}
+      {showAll && visible.length > 6 && (
         <button type="button" className={styles.more} onClick={toggle}>
           상품 목록 접기
         </button>
       )}
-    </section>
+    </>
   );
 }
 
-export default function CoupangBanner({ shift }: { shift: string }) {
+type BagProps = { offers: Offer[]; shift: string; preview?: boolean; hasResults?: boolean };
+
+export function Bag({ offers, shift, preview = false, hasResults = false }: BagProps) {
+  const day = kstDay();
+  const ranked = rankOffers(offers, shift, Number(day.slice(5, 7)));
+  const [tracker] = useState(createOfferTracker);
+  if (!ranked.length) return null;
+  const collapsible = !preview && !hasResults;
+  return (
+    <BagPanel key={collapsible ? 'waiting' : 'results'} collapsible={collapsible}>
+      <BagProducts ranked={ranked} featured={featuredOffers(ranked, shift, day)} preview={preview} tracker={tracker} />
+    </BagPanel>
+  );
+}
+
+export default function CoupangBanner({ shift, hasResults }: { shift: string; hasResults: boolean }) {
   const { offers } = useSiteInsights();
-  return <Bag offers={offers} shift={shift} />;
+  return <Bag offers={offers} shift={shift} hasResults={hasResults} />;
 }

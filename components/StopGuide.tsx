@@ -2,6 +2,7 @@
 
 import './route-flow.css';
 import Link from 'next/link';
+import { BoardingFinder } from '../shared/BoardingFinder';
 import RouteShortcuts, { type RouteChoice } from './RouteShortcuts';
 import { useCenterView } from './SiteInsights';
 import { getStopMapLinks, parseTime } from '@/utils/dataSummary';
@@ -207,6 +208,10 @@ export default function StopGuide() {
         <h1>정류장 안내</h1>
         {!selectedFC && <p className="stop-guide-lead">센터를 선택해 정류장과 탑승 시각을 확인하세요.</p>}
       </header>
+      <BoardingFinder version={dataVersion} centers={data} onSelect={row => {
+        openRoute(row);
+        setSearchQuery(row.name);
+      }} />
 
       <section className="premium-card stop-guide-card" aria-label="정류장 조회 조건">
         {unknownCenter && <p className="route-problem" role="alert">공유받은 센터를 찾을 수 없습니다. 센터를 다시 선택해 주세요.</p>}

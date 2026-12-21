@@ -3,6 +3,7 @@
 import { useRef, useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { BoardingFinder } from '../shared/BoardingFinder';
 import { DataUpdatePill } from './DataFreshness';
 import ShuttleIcon from './ShuttleIcon';
 import { formatCenterName, getCenterHomepage, getCenterRouteUrl } from '../utils/centerDisplay';
@@ -12,7 +13,7 @@ import { getRouteColor } from '../utils/color';
 import RouteShortcuts from './RouteShortcuts';
 import RouteSelect from './RouteSelect';
 import { getStopCoordinates, parseTime } from '../utils/dataSummary';
-import { getTimetableNotice } from '../utils/stopGuideData';
+import { compareShifts, getTimetableNotice, readMapSelection } from '../utils/stopGuideData';
 import { passengerStops } from '../shared/passengerStops.mjs';
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
@@ -88,6 +89,9 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
   const [selectedFC, setSelectedFC] = useState<string>('');
   const [requestedShift, setSelectedShift] = useState<string | null>(null);
   const [requestedRoute, setSelectedRoute] = useState('');
+  const [unavailableLink, setUnavailableLink] = useState(false);
+  const scrollToSelection = useRef(false);
+  const [boardingPick, setBoardingPick] = useState<{ name: string; address: string; time: string } | null>(null);
   const pendingCenter = usesCenterFiles && !loadedCenters.has(selectedFC) ? selectedFC : '';
   const centerLoadError = pendingCenter && pendingCenter === failedCenter
     ? '센터 노선 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
@@ -107,6 +111,16 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     loadInitialShuttleData<ShuttleData>()
       .then((result) => {
         if (cancelled) return;
+        const params = new URLSearchParams(window.location.search);
+        const selection = readMapSelection(params, result.data);
+        if (selection) {
+          setSelectedFC(selection.center);
+          setSelectedShift(selection.shift);
+          setSelectedRoute(selection.route);
+          scrollToSelection.current = true;
+        } else if (params.has('center') || params.has('route')) {
+          setUnavailableLink(true);
+        }
         setData(result.data);
         setDataVersion(result.version);
         setUsesCenterFiles(result.usesCenterFiles);
@@ -154,19 +168,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
   const shiftList = useMemo(() => {
     if (!data || !selectedFC) return [];
-    const shifts = Object.keys(data[selectedFC]?.shifts || {});
-    
-    const priority: Record<string, number> = {
-      '주간조': 1,
-      '오후조': 2,
-    };
-
-    return shifts.sort((a, b) => {
-      const pA = priority[a] || 3;
-      const pB = priority[b] || 3;
-      if (pA !== pB) return pA - pB;
-      return a.localeCompare(b, 'ko-KR', { numeric: true });
-    });
+    return Object.keys(data[selectedFC]?.shifts || {}).sort(compareShifts);
   }, [data, selectedFC]);
 
   const selectedShift = requestedShift !== null && (requestedShift === '' || shiftList.includes(requestedShift))
@@ -188,6 +190,32 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
   }, [data, selectedFC, selectedShift]);
 
   const selectedRoute = routeList.includes(requestedRoute) ? requestedRoute : routeList[0] || '';
+
+  useEffect(() => {
+    if (!data || loading || (unavailableLink && !selectedFC)) return;
+    const url = new URL(window.location.href);
+    if (selectedFC && selectedRoute) {
+      url.searchParams.set('center', selectedFC);
+      url.searchParams.set('shift', selectedShift || 'all');
+      url.searchParams.set('route', selectedRoute);
+    } else {
+      for (const key of ['center', 'shift', 'route']) url.searchParams.delete(key);
+      if (url.hash === '#route-results') url.hash = '';
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [data, loading, unavailableLink, selectedFC, selectedShift, selectedRoute]);
+
+  function selectRoute({ center, shift, route }: { center: string; shift: string; route: string }) {
+    scrollToSelection.current = true;
+    setBoardingPick(null);
+    setFocus(null);
+    setUnavailableLink(false);
+    setCompareMode(false);
+    setFailedCenter('');
+    setSelectedFC(center);
+    setSelectedShift(shift);
+    setSelectedRoute(route);
+  }
 
   // 비교함 추가 처리
   const handleAddToCompare = () => {
@@ -254,7 +282,8 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
         const extractStops = (shiftName: string, routeName: string) => {
           const routeStops = shifts[shiftName]?.[routeName];
           if (routeStops) {
-            passengerStops(shiftName, routeStops).forEach((stop) => {
+            passengerStops(shiftName, routeStops, routeName).forEach((stop) => {
+              if (stop.timeNeedsCheck) return;
               stops.push({
                 ...stop,
                 shift: shiftName,
@@ -289,7 +318,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       if (selectedShift && shiftName !== selectedShift) return;
       Object.entries(routes).forEach(([routeName, routeStops]) => {
         if (!selectedRoute || routeName !== selectedRoute) return;
-        passengerStops(shiftName, routeStops).forEach((stop) => {
+        passengerStops(shiftName, routeStops, routeName).forEach((stop) => {
           stops.push({
             ...stop,
             shift: shiftName,
@@ -324,6 +353,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
     }
   }, [stats, compareMode, compareList.length, timetable.length, track]);
 
+  const comparable = timetable.some(stop => parseTime(stop.Time) !== null);
   const notice = getTimetableNotice(timetable);
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
     const coordinates = stop.coordinates;
@@ -334,14 +364,31 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       lat: coordinates.latitude,
       lng: coordinates.longitude,
       time: parseTime(stop.Time) === null ? '시각 확인 필요' : stop.Time,
-      description: [stop.Remarks?.includes('참고 위치') ? '참고 위치' : '', stop.Address].filter(Boolean).join(' · '),
+      description: [(stop.Remarks || stop.Info)?.includes('위치 확인 필요') ? '하차 위치 확인 필요' : stop.Remarks?.includes('참고 위치') ? '참고 위치' : '', stop.Address].filter(Boolean).join(' · '),
       route: stop.route,
       index: stop.number,
       color: stop.color,
     }];
   }), [timetable]);
 
-  const focusedNumber = focus?.stops === mapStops ? focus.number : null;
+  const pickedStop = !compareMode && boardingPick ? timetable.find(stop =>
+    stop.Name?.trim().replace(/\s+/g, ' ') === boardingPick.name &&
+    (stop.Address || '').trim().replace(/\s+/g, ' ') === boardingPick.address &&
+    (stop.Time ? stop.Time.trim().padStart(5, '0') : '') === boardingPick.time,
+  ) : undefined;
+  const focusedNumber = focus?.stops === mapStops ? focus.number : pickedStop?.number ?? null;
+
+  useEffect(() => {
+    if (!scrollToSelection.current || !timetable.length) return;
+    scrollToSelection.current = false;
+    if (pickedStop) {
+      const row = document.getElementById('route-stop-' + pickedStop.number);
+      row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'center' });
+    } else {
+      document.getElementById('route-results')?.scrollIntoView({ block: 'start' });
+    }
+  }, [timetable, pickedStop, boardingPick]);
 
   function focusOnMap(number: number) {
     setFocus({ stops: mapStops, number });
@@ -349,6 +396,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
   }
 
   function focusInList(number: number | null) {
+    setBoardingPick(null);
     setFocus(number === null ? null : { stops: mapStops, number });
     if (number === null) return;
     const row = document.getElementById(`route-stop-${number}`);
@@ -379,6 +427,9 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
 
   return (
     <div className="route-explorer">
+      {unavailableLink && !selectedFC && (
+        <p role="alert" className="route-problem">링크의 노선을 찾을 수 없습니다. 센터와 노선을 다시 선택해 주세요.</p>
+      )}
       <form className="route-search-card" aria-label="노선 찾기" onSubmit={(event) => {
         event.preventDefault();
         if (!selectedFC) {
@@ -393,6 +444,9 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             placeholder="센터 선택" searchLabel="센터명 또는 코드 검색"
             options={selectedFC ? [...fcList, { value: '', label: '센터 선택 해제' }] : fcList}
             onChange={code => {
+              setBoardingPick(null);
+              scrollToSelection.current = false;
+              setUnavailableLink(false);
               setCompareMode(false);
               setSelectedFC(code);
               setFailedCenter('');
@@ -404,6 +458,7 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             options={selectedFC ? [...shiftList.map(shift => ({ value: shift, label: shift })),
               { value: '', label: '모든 근무조' }] : []}
             onChange={shift => {
+              setBoardingPick(null);
               setCompareMode(false);
               setSelectedShift(shift);
               setSelectedRoute('');
@@ -413,12 +468,16 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
             searchLabel={routeList.length > 7 ? '노선명 검색' : undefined}
             disabled={!routeList.length || centerLoading || Boolean(centerLoadError)}
             options={routeList.map(route => ({ value: route, label: route }))}
-            onChange={route => { setCompareMode(false); setSelectedRoute(route); }} />
+            onChange={route => { setBoardingPick(null); setCompareMode(false); setSelectedRoute(route); }} />
         </div>
         <button className="route-submit" type="submit" tabIndex={0} disabled={centerLoading || Boolean(centerLoadError)}>
           <ShuttleIcon name="search" />노선 찾기
         </button>
       </form>
+      <BoardingFinder version={dataVersion} centers={data} onSelect={row => {
+        selectRoute(row);
+        setBoardingPick({ name: row.name, address: row.address, time: row.time });
+      }} />
       {(centerLoading || centerLoadError) && (
         <div
           className={`mt-5 rounded-xl px-4 py-3 text-xs font-bold ${
@@ -441,16 +500,10 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
         </div>
         <RouteShortcuts
           centers={data}
-          onCompare={!compareMode && !centerLoading && !centerLoadError && selectedFC && selectedRoute ? handleAddToCompare : undefined}
+          onCompare={!compareMode && !centerLoading && !centerLoadError && selectedFC && selectedRoute && comparable ? handleAddToCompare : undefined}
           current={!compareMode && !centerLoading && !centerLoadError && selectedShift && selectedRoute
             ? { center: selectedFC, shift: selectedShift, route: selectedRoute } : undefined}
-          onSelect={({ center, shift, route }) => {
-            setCompareMode(false);
-            setFailedCenter('');
-            setSelectedFC(center);
-            setSelectedShift(shift);
-            setSelectedRoute(route);
-          }}
+          onSelect={selectRoute}
         />
       </div>
 
@@ -558,7 +611,10 @@ export default function ShuttleExplorer({ reviewedAt }: { reviewedAt: string }) 
       {!compareMode && selectedFC && stopsForResults.length > 0 && (
         <LocalCoupon key={selectedFC} center={selectedFC} name={formatCenterName(data[selectedFC]?.center.name || selectedFC,selectedFC)} />
       )}
-      <CoupangBanner shift={compareMode ? compareList.map(item=>item.shift).join(' ') : selectedShift} />
+      <CoupangBanner
+        hasResults={timetable.length > 0}
+        shift={compareMode ? compareList.map((item) => item.shift).join(' ') : selectedShift}
+      />
       {compareMode && <AlertSurvey />}
     </div>
   );

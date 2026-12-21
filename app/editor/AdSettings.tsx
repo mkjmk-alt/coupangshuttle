@@ -1,3 +1,4 @@
+import { SITE_HOST } from '@/utils/siteUrl';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Bag } from '@/components/CoupangBanner';
 import { useOfferFilter } from '@/components/OfferFilter';
@@ -18,8 +19,9 @@ function ProductSettings({ settings, change }: { settings: Settings; change: Cha
           <div>
             <h2>오늘의 출근 가방</h2>
             <p>
-              시간표 아래에 표시합니다. 여름과 겨울에는 계절 상품을 먼저 보여 주고, 오후·야간 근무조에는
-              보조배터리도 앞에 배치합니다.
+              조회 전에는 목록을 접고, 조회 후에는 시간표 아래에 한입 간식과 안전화를 우선해 추천 상품을
+              최대 2개 표시합니다. 날짜와 근무조에 따라 추천 상품을 바꾸고 전체 보기에서는 계절과 근무조에 따라
+              상품 순서를 조정합니다.
             </p>
           </div>
           <label className={styles.toggle}>
@@ -158,7 +160,7 @@ function AdSettings({ settings, report, change }: { settings: Settings; report: 
           </a>
         </div>
         <p>
-          사이트 목록에서 coupangshuttle.pages.dev의 상태를 확인한 뒤 아래에 기록하세요. 게시자 코드 일치만으로
+          사이트 목록에서 {SITE_HOST}의 상태를 확인한 뒤 아래에 기록하세요. 게시자 코드 일치만으로
           승인 여부를 알 수 없습니다.
         </p>
         <div className={styles.facts}>
@@ -219,7 +221,7 @@ function AdSettings({ settings, report, change }: { settings: Settings; report: 
             disabled={settings.approval !== 'ready'}
             onChange={(e) => change({ adsense: e.target.checked })}
           />
-          센터 상세·이용 가이드 하단 광고 켜기
+          이용 가이드 하단 광고 한 자리 켜기
         </label>
         <p>
           준비됨으로 기록한 뒤 광고 쿠키에 동의한 이용자에게만 요청합니다. 자동 광고와 동의 관리 설정은 Google

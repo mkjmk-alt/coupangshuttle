@@ -73,6 +73,10 @@ test('editor merge keeps the official departure sequence and preserves the corre
   const edited = { ...first, Time: '07:30', Address: '주소 보완' };
   const writes = await merge(t, [first, second], [first, newTime], [edited, second]);
   assert.deepEqual(JSON.parse(writes['shuttle_data.json']), center([{ ...edited, Time: '06:15' }, newTime]));
+  const [record] = JSON.parse(writes['shuttle_changelog.json']).entries;
+  assert.deepEqual(record.timeChanges.map(({ name, previous, current }) => [name, previous, current]), [
+    ['출발', '07:30', '06:15'], ['도착', '07:40', '06:23'],
+  ]);
 });
 
 test('editor merge preserves location fixes across a photo update and keeps large files compact', async t => {
@@ -81,6 +85,18 @@ test('editor merge preserves location fixes across a photo update and keeps larg
   const writes = await merge(t, [first], [changed], [{ ...first, ...location }]);
   assert.equal(writes['shuttle_base.json'].trim(), JSON.stringify(center([changed])));
   assert.equal(writes['shuttle_data.json'].trim(), JSON.stringify(center([{ ...changed, ...location }])));
+});
+
+test('editor records a revised boarding description independently of time changes', async t => {
+  const old = { ...first, Name: '버스정류장 10m앞', Address: '평택시 합정동 977' };
+  const revised = { ...old, Name: '버스정류장 10m뒤', Latitude: '36.989853', Longitude: '127.111681' };
+  const writes = await merge(t, [old], [revised], [old]);
+  const [entry] = JSON.parse(writes['shuttle_changelog.json']).entries;
+  assert.deepEqual(entry.timeChanges, []);
+  assert.deepEqual(entry.boardingChanges, [
+    { fc: 'FC', shift: '주간조', route: '노선', order: 1, time: old.Time, previous: old.Name, current: revised.Name },
+  ]);
+  assert.equal(entry.boardingChangesTruncated, false);
 });
 
 test('a newly issued timetable cannot inherit only the first stop from an old adjusted schedule', async t => {
