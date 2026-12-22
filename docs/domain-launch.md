@@ -1,6 +1,6 @@
 # 셔틀맵 대표 도메인 전환
 
-현재 기본 주소는 `https://coupangshuttle.pages.dev`다. 아래의 `https://shuttle.example.org`는 예시이므로 실제로 연결할 주소로 바꿔 쓴다. 검사 명령은 파일을 읽거나 공개 주소에 GET을 보낸다. 도메인 구매, DNS 변경, 검색 사이트 등록, 광고 활성화는 수행하지 않는다.
+현재 기본 주소는 `https://shuttlemap.pages.dev`다. 아래의 `https://shuttle.example.org`는 예시이므로 실제로 연결할 주소로 바꿔 쓴다. 검사 명령은 파일을 읽거나 공개 주소에 GET을 보낸다. 도메인 구매, DNS 변경, 검색 사이트 등록, 광고 활성화는 수행하지 않는다.
 
 ## 배포 전에 정할 값
 
@@ -42,3 +42,11 @@
 | 앱 데이터 | `public/data` 아래 센터 색인과 정류장 검색 자료의 버전 일치, 전체 센터 파일 | 색인과 정류장 검색 자료, 저장 노선 변경 이력, 첫 센터 JSON의 응답과 `capacitor://localhost`, `https://localhost` 두 출처에 대한 CORS |
 
 공개 주소 검사에는 리디렉션 없는 HTTP 200 응답이 필요하다. 검사에 실패하면 첫 오류를 출력하고 종료 코드 1을 반환한다. 해당 항목을 고친 뒤 같은 명령을 다시 실행한다. 로컬 검사만으로는 DNS, HTTPS, CORS를 확인할 수 없다. 검사 자체의 회귀 테스트는 `node --test scripts/check-domain.test.mjs`로 실행한다.
+
+## Pages 프로젝트 전환
+
+- 운영 웹과 앱의 기본 주소는 `https://shuttlemap.pages.dev`다. GitHub 저장소명은 기존 `mkjmk-alt/coupangshuttle`을 유지한다. 새 프로젝트는 기존 운영 D1을 `SKIP_DB`로 연결한다.
+- 새 프로젝트는 정상적인 Pages 빌드 명령을 사용한다. 구 프로젝트의 빌드 명령에만 ` && node scripts/legacy-pages.mjs`를 덧붙인다. 기존 공개 화면은 경로와 쿼리를 유지해 307로 이동한다. 앱 자료, 관리 API, 저장 노선 이전 주소는 리디렉션 대상에서 제외한다. 이전 주소의 `/?transfer=1#saved-routes`에서 노선을 내보낼 수 있다.
+- 기존 프로젝트가 관리용 비밀값을 보유하는 동안 새 프로젝트 운영 환경에서만 `SHUTTLE_EDITOR_BACKEND=https://coupangshuttle.pages.dev`를 지정한다. 관리 요청은 허용된 API와 HTTPS 호스트로만 전달한다. 독립 운영으로 이전할 때는 새 프로젝트의 `EDITOR_KEY`와 최소 권한 `GITHUB_TOKEN`을 함께 설정하고 `SHUTTLE_EDITOR_BACKEND`를 제거한 후 배포한다. 설치 앱과 저장 노선 이전까지 확인하기 전에 구 프로젝트를 삭제하지 않는다.
+- 새 주소를 쿠팡 파트너스에 활동 채널로 등록한 후 새 프로젝트의 운영 환경에 `PARTNERS_SITE_HOST=shuttlemap.pages.dev`를 지정하고 재배포한다. 미설정 및 기존 도메인에서는 상품을 반환하지 않는다.
+- 새 주소가 허용된 카카오 JavaScript 키를 등록하면 카카오 지도를 우선 표시한다. 미설정 또는 연결 실패 시 OpenStreetMap으로 표시한다.

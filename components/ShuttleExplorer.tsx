@@ -557,7 +557,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
             <div className="route-map-canvas">
               <KakaoMapWrapper stops={mapStops} focused={focusedNumber} onFocusStop={focusInList}
                 connectStops={!compareMode && Boolean(selectedShift) && mapStops.length === timetable.length} />
-              {mapStops.length > 0 && process.env.NEXT_PUBLIC_KAKAO_APP_KEY && (
+              {mapStops.length > 0 && (
                 <button type="button" className="expand-map" aria-pressed={wideMap}
                   aria-label={wideMap ? '지도 크기 복원' : '지도 크게 보기'} onClick={() => setWideMap(!wideMap)}>
                   <ShuttleIcon name={wideMap ? 'collapse' : 'expand'} />

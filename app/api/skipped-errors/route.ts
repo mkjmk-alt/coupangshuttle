@@ -1,3 +1,4 @@
+import { editorBackend } from '@/utils/siteMigration';
 import { secretsMatch } from '@/utils/editorKey';
 import { getRequestContext } from '@cloudflare/next-on-pages';
 import { NextResponse } from 'next/server';
@@ -169,6 +170,8 @@ function rowToItem(row: SkippedErrorRow): SkippedErrorItem {
 }
 
 export async function GET(request: Request) {
+  const upstream = await editorBackend(request, '/api/skipped-errors');
+  if (upstream) return upstream;
   const authFailure = authenticate(request);
   if (authFailure) return authFailure;
 
@@ -202,6 +205,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const upstream = await editorBackend(request, '/api/skipped-errors');
+  if (upstream) return upstream;
   const authFailure = authenticate(request);
   if (authFailure) return authFailure;
 

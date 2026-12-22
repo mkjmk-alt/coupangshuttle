@@ -8,6 +8,7 @@
     "prebuild": "node scripts/generate-center-data.mjs",
     "build": "next build",
     "check:domain": "node scripts/check-domain.mjs",
+    "test:migration": "node --experimental-strip-types --test scripts/site-migration.test.mjs scripts/route-map.test.mjs",
     "test:domain": "node --test scripts/check-domain.test.mjs",
     "test:journey": "node --test scripts/travel-alerts.test.mjs scripts/directions.test.mjs",
     "test:boarding": "node --experimental-strip-types --test scripts/boarding-finder.test.mjs",

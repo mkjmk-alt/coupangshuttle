@@ -1,8 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Map, CustomOverlayMap, Polyline, ZoomControl, useKakaoLoader } from 'react-kakao-maps-sdk';
+import RouteMapPin, { type RouteLayerProps, type RouteMapProps } from './RouteMapPin';
+import { hasBoardingView, kakaoAvailable, routeViewport } from './routeMapView.mjs';
 import type { ShuttleStop } from '../types/shuttle';
+
+const OpenStreetRouteMap = dynamic(() => import('./OpenStreetRouteMap'), {
+  ssr: false,
+  loading: () => <p className="route-no-stops" role="status">대체 지도를 불러오는 중입니다.</p>,
+});
+const key = process.env.NEXT_PUBLIC_KAKAO_APP_KEY?.trim();
 
 interface RouteMapInstance {
   setCenter(position: unknown): void;
@@ -11,121 +20,111 @@ interface RouteMapInstance {
   relayout(): void;
 }
 
-interface Props {
-  stops: ShuttleStop[];
-  connectStops: boolean;
-  focused: number | null;
-  onFocusStop: (index: number | null) => void;
+// Keep an SDK initialization failure local to the map, leaving the selected route and timetable intact.
+class KakaoBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-function RouteMap({ stops, focused, onFocusStop, connectStops }: Props) {
+function KakaoLayer({ stops, focused, onFocusStop, connectStops, boardingOnly, fitRequest, onFailure }: RouteLayerProps & {
+  onFailure: () => void;
+}) {
   const [map, setMap] = useState<RouteMapInstance | null>(null);
-  // Keep the complete route on first load. Nearby boarding stops can overlap when the center is far away.
-  const [boardingRoute, setBoardingRoute] = useState<ShuttleStop[] | null>(null);
-  const showBoarding = connectStops && stops.length > 2 && /^도착\s*[:：]/.test(stops[stops.length - 1].name)
-    && !stops.slice(0, -1).some((stop) => /^도착\s*[:：]/.test(stop.name));
-  const boardingOnly = showBoarding && boardingRoute === stops && focused === null;
   const container = useRef<HTMLDivElement>(null);
-  const [loading, error] = useKakaoLoader({
-    appkey: process.env.NEXT_PUBLIC_KAKAO_APP_KEY || '',
-    libraries: ['services'],
-  });
-
-  const showStops = useCallback(() => {
-    const maps = window.kakao?.maps;
-    if (!map || !maps) return;
-    const points = boardingOnly ? stops.slice(0, -1) : stops;
-    const selected = stops.find((stop) => stop.index === focused);
-    const first = selected ?? stops[0];
-    if (selected || points.every((point) => point.lat === first.lat && point.lng === first.lng)) {
-      map.setLevel(3);
-      map.setCenter(new maps.LatLng(first.lat, first.lng));
-      return;
-    }
-    const bounds = new maps.LatLngBounds();
-    for (const stop of points) bounds.extend(new maps.LatLng(stop.lat, stop.lng));
-    map.setBounds(bounds, 90, 46, 46, 46);
-  }, [map, stops, focused, boardingOnly]);
+  const [loading, error] = useKakaoLoader({ appkey: key || '', libraries: ['services'] });
 
   useEffect(() => {
-    if (!map || !container.current) return;
+    if (map) return;
+    if (error || (!loading && !kakaoAvailable(window.kakao?.maps))) {
+      onFailure();
+      return;
+    }
+    // An unauthorized domain or blocked SDK may never complete the Kakao loader callback.
+    const timeout = window.setTimeout(onFailure, 8000);
+    return () => window.clearTimeout(timeout);
+  }, [loading, error, map, onFailure]);
+
+  useEffect(() => {
+    const maps = window.kakao?.maps;
+    if (!map || !maps || !container.current) return;
+    const showStops = () => {
+      try {
+        map.relayout();
+        const { points, single } = routeViewport(stops, focused, boardingOnly);
+        if (single) {
+          map.setLevel(3);
+          map.setCenter(new maps.LatLng(points[0].lat, points[0].lng));
+          return;
+        }
+        const bounds = new maps.LatLngBounds();
+        for (const stop of points) bounds.extend(new maps.LatLng(stop.lat, stop.lng));
+        map.setBounds(bounds, 90, 46, 46, 46);
+      } catch {
+        onFailure();
+      }
+    };
     showStops();
-    const observer = new ResizeObserver(() => {
-      map.relayout();
-      showStops();
-    });
+    const observer = new ResizeObserver(showStops);
     observer.observe(container.current);
     return () => observer.disconnect();
-  }, [map, showStops]);
+  }, [map, stops, focused, boardingOnly, fitRequest, onFailure]);
 
-  if (error) return <p className="route-no-stops" role="status">지도를 불러오지 못했습니다. 시간표에서 정류장과 주소를 확인해 주세요.</p>;
-  if (loading) return <p className="route-no-stops" role="status">카카오 지도를 불러오는 중입니다.</p>;
-
+  if (loading || error || !kakaoAvailable(window.kakao?.maps)) {
+    return <p className="route-no-stops" role="status">카카오 지도를 불러오는 중입니다.</p>;
+  }
   return (
     <div ref={container} className="h-full w-full">
-      <Map
-        center={{ lat: stops[0].lat, lng: stops[0].lng }}
-        style={{ width: '100%', height: '100%' }}
-        onCreate={(instance) => setMap(instance as RouteMapInstance)}
-        level={7}
-      >
+      <Map center={{ lat: stops[0].lat, lng: stops[0].lng }} style={{ width: '100%', height: '100%' }}
+        onCreate={(instance) => setMap(instance as RouteMapInstance)} level={7}>
         <ZoomControl position="RIGHT" />
         {connectStops && stops.length > 1 && (
           <Polyline path={stops.map(({ lat, lng }) => ({ lat, lng }))}
             strokeWeight={4} strokeColor="#008873" strokeOpacity={0.85} strokeStyle="shortdash" />
         )}
-        {stops.map((stop) => {
-          const active = focused === stop.index;
-          return (
-            <CustomOverlayMap
-              key={stop.id}
-              position={{ lat: stop.lat, lng: stop.lng }}
-              yAnchor={1}
-              zIndex={active ? 2 : 1}
-              clickable
-            >
-              <button type="button" className="map-pin" aria-pressed={active}
-                aria-label={`${stop.index}번 ${stop.name} ${stop.time} 시간표에서 보기`}
-                onClick={() => onFocusStop(stop.index ?? null)}>
-                {(active || !connectStops) && (
-                  <span className="pin-bubble" style={active ? undefined : { color: stop.color }}>
-                    {active ? `${stop.time} ${stop.name}` : stop.route}
-                  </span>
-                )}
-                <span className="pin-marker" style={{ background: active ? "var(--coral)" : stop.color }}>
-                  <span className="pin-number">{stop.index}</span>
-                </span>
-              </button>
-            </CustomOverlayMap>
-          );
-        })}
+        {stops.map((stop) => (
+          <CustomOverlayMap key={stop.id} position={{ lat: stop.lat, lng: stop.lng }}
+            yAnchor={1} zIndex={focused === stop.index ? 2 : 1} clickable>
+            <RouteMapPin stop={stop} active={focused === stop.index} connectStops={connectStops} onFocusStop={onFocusStop} />
+          </CustomOverlayMap>
+        ))}
       </Map>
-      {connectStops && stops.length > 1 && <span className="route-line-note">점선은 정차 순서만 표시합니다.</span>}
-      <div className="map-actions">
-        {showBoarding && (
-          <button type="button" className="map-reset" aria-pressed={boardingOnly}
-            onClick={() => {
-              setBoardingRoute(stops);
-              onFocusStop(null);
-              if (boardingOnly) showStops();
-            }}>탑승지 보기</button>
-        )}
-        <button type="button" className="map-reset" onClick={() => {
-          setBoardingRoute(null);
-          onFocusStop(null);
-          if (!boardingOnly && focused === null) showStops();
-        }}>전체 보기</button>
-      </div>
     </div>
   );
 }
 
-export default function KakaoMapWrapper(props: Props) {
-  if (!props.stops.length) {
+export default function KakaoMapWrapper(props: RouteMapProps) {
+  const { stops, focused, connectStops, onFocusStop } = props;
+  const [failed, setFailed] = useState(false);
+  const failKakao = useCallback(() => setFailed(true), []);
+  const [boardingRoute, setBoardingRoute] = useState<ShuttleStop[] | null>(null);
+  const [fitRequest, setFitRequest] = useState(0);
+  if (!stops.length) {
     return <p className="route-no-stops">표시할 정류장 좌표가 없습니다. 시간표와 센터 공지를 확인해 주세요.</p>;
   }
-  if (!process.env.NEXT_PUBLIC_KAKAO_APP_KEY) {
-    return <p className="route-no-stops">지도 연결을 확인하고 있습니다. 시간표에서 정류장과 주소를 확인해 주세요.</p>;
+
+  const showBoarding = hasBoardingView(stops, connectStops);
+  const boardingOnly = showBoarding && boardingRoute === stops && focused === null;
+  const layer = { ...props, boardingOnly, fitRequest };
+  const fallback = <OpenStreetRouteMap {...layer} />;
+  function fit(boarding: boolean) {
+    setBoardingRoute(boarding ? stops : null);
+    setFitRequest((current) => current + 1);
+    onFocusStop(null);
   }
-  return <RouteMap {...props} />;
+  return (
+    <>
+      {key && !failed ? (
+        <KakaoBoundary fallback={fallback}>
+          <KakaoLayer {...layer} onFailure={failKakao} />
+        </KakaoBoundary>
+      ) : fallback}
+      {connectStops && stops.length > 1 && <span className="route-line-note">점선은 정차 순서만 표시합니다.</span>}
+      <div className="map-actions">
+        {showBoarding && <button type="button" className="map-reset" aria-pressed={boardingOnly}
+          onClick={() => fit(true)}>탑승지 보기</button>}
+        <button type="button" className="map-reset" onClick={() => fit(false)}>전체 보기</button>
+      </div>
+    </>
+  );
 }

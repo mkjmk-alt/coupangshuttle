@@ -18,10 +18,11 @@ import { DataRepository, LatestRequestTracker } from './services/dataRepository.
 import { copyText, getCurrentLocation, openExternal, shareContent } from './services/device';
 import { deviceStorage } from './services/storage';
 import { sortStopsByDistance } from './services/nearbyStops';
-import { buildWebUrl } from './services/shuttleLinks.mjs';
+import { buildWebUrl, resolveShuttleUrls } from './services/shuttleLinks.mjs';
 
-const DATA_BASE_URL = import.meta.env.VITE_DATA_BASE_URL || 'https://coupangshuttle.pages.dev';
-const WEB_BASE_URL = (import.meta.env.VITE_SITE_URL || DATA_BASE_URL).replace(/\/$/, '');
+const { data: DATA_BASE_URL, web: WEB_BASE_URL } = resolveShuttleUrls(
+  import.meta.env.VITE_DATA_BASE_URL, import.meta.env.VITE_SITE_URL,
+);
 const SAVED_ROUTES_KEY = 'mobile-saved-routes-v1';
 const LAST_SELECTION_KEY = 'mobile-last-selection-v1';
 type SavedRoutesState = { routes: SavedRoute[]; needsWrite: boolean; skipped?: boolean };

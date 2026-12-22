@@ -22,7 +22,7 @@ const processedInformation = [
   {
     category: '지도 표시',
     information: '지도 API 요청 과정의 IP 주소, 브라우저·기기 및 요청 정보',
-    purpose: '카카오 지도, 정류장 핀 및 노선 시각화 제공',
+    purpose: '카카오 지도 또는 OpenStreetMap 지도, 정류장 핀 및 노선 시각화 제공',
   },
   {
     category: '선택적 길찾기',
@@ -210,10 +210,19 @@ export default function PrivacyPolicy() {
                 카카오 개인정보처리방침
               </a>
             </div>
+            <div className="rounded-xl border border-slate-200 p-5">
+              <p className="font-bold">OpenStreetMap Foundation · 지도 이미지</p>
+              <p className="mt-2 text-slate-600">
+                카카오 지도 연결이 설정되지 않았거나 불러오지 못하면 OpenStreetMap 지도를 표시합니다.
+                이때 지도 이미지 서버에 IP 주소, 브라우저 정보 및 표시할 영역의 지도 이미지 주소가 전달됩니다.
+              </p>
+              <a className={externalLinkClass} href="https://osmfoundation.org/wiki/Privacy_Policy"
+                target="_blank" rel="noopener noreferrer">OpenStreetMap 개인정보처리방침</a>
+            </div>
           </div>
           <p className="mt-4 text-slate-600">
             이용자는 광고 쿠키 동의를 거부하여 Google 광고 관련 전송을 막을 수 있습니다. 다만
-            Cloudflare의 페이지 전송·보안 처리와 Kakao 지도 요청은 핵심 서비스 제공에 필요하므로 이를
+            Cloudflare의 페이지 전송·보안 처리와 카카오 또는 OpenStreetMap 지도 요청은 핵심 서비스 제공에 필요하므로 이를
             차단하면 일부 또는 전체 기능이 정상 작동하지 않을 수 있습니다.
           </p>
           <p className="mt-4 text-slate-600">

@@ -219,11 +219,12 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal((await admin.PUT(request('PUT', {}))).status, 401);
   assert.equal((await read()).status, 503);
   assert.equal((await send({ kind: 'start' })).status, 503);
-  const fallback = await (await api.GET()).json();
+  process.env.PARTNERS_SITE_HOST = 'example.test';
+  const fallback = await (await api.GET(request('GET'))).json();
   assert.equal(fallback.offers.length, 0, 'fail closed when the operator settings cannot be checked');
   assert.equal(fallback.slot, '');
   process.env.NODE_ENV = 'development';
-  const preview = await (await api.GET()).json();
+  const preview = await (await api.GET(request('GET'))).json();
   assert.deepEqual(
     preview.offers.slice(0, 6).map((o) => o.id),
     ['snack', 'battery', 'socks', 'winter', 'summer', 'rest'],
@@ -231,7 +232,12 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal(preview.slot, '');
   process.env.NODE_ENV = 'production';
   globalThis.testBindings.SKIP_DB = testDatabase();
-  const { offers } = await (await api.GET()).json();
+  const retired = new Request('https://coupangshuttle.pages.dev/api/insights');
+  assert.deepEqual((await (await api.GET(retired)).json()).offers, []);
+  delete process.env.PARTNERS_SITE_HOST;
+  assert.deepEqual((await (await api.GET(request('GET'))).json()).offers, []);
+  process.env.PARTNERS_SITE_HOST = 'example.test';
+  const { offers } = await (await api.GET(request('GET'))).json();
   assert.equal(offers.length, 70);
   assert.equal(new Set(offers.map((o) => o.url)).size, 70);
   assert.equal(new Set(offers.map((o) => o.id)).size, 70);
@@ -320,7 +326,7 @@ test('only valid events, separate private settings and real amounts, no writes w
     ).status,
     400,
   );
-  assert.equal((await api.GET()).headers.get('cache-control'), 'private, no-store');
+  assert.equal((await api.GET(request('GET'))).headers.get('cache-control'), 'private, no-store');
   assert.equal((await api.POST(request('POST', { kind: 'start' }, false, 'https://other.test'))).status, 403);
   for (const bad of [
     { kind: 'center', key: 'INVENTED' },
@@ -382,7 +388,7 @@ test('only valid events, separate private settings and real amounts, no writes w
   settings.slot = '1234567890';
   assert.equal((await update()).status, 200);
   assert.equal((await update()).status, 409, 'stale editor cannot overwrite another editor');
-  const published = await (await api.GET()).json();
+  const published = await (await api.GET(request('GET'))).json();
   assert.deepEqual(Object.keys(published).sort(), ['offers', 'slot']);
   assert.equal(published.slot, '1234567890');
   assert.equal(published.offers.length, 69);
@@ -449,7 +455,7 @@ test('only valid events, separate private settings and real amounts, no writes w
   const settingsAfter = result.settings;
   settingsAfter.enabled = false;
   assert.equal((await save({ settings: settingsAfter, revision: result.revision })).status, 200);
-  assert.deepEqual((await (await api.GET()).json()).offers, []);
+  assert.deepEqual((await (await api.GET(request('GET'))).json()).offers, []);
   const previous = await (await read()).json();
   const trial = previous.settings;
   assert.equal(trial.survey, false);
@@ -478,7 +484,7 @@ test('only valid events, separate private settings and real amounts, no writes w
     assert.equal((await change(invalid)).status, 400);
   }
   assert.equal((await change({})).status, 200);
-  const exposed = await (await api.GET()).json();
+  const exposed = await (await api.GET(request('GET'))).json();
   assert.equal(exposed.survey, true);
   assert.equal(exposed.sponsor.code, '아침 21');
   assert.equal((await send({ kind: 'survey', key: 'yes' })).status, 204);
@@ -490,7 +496,7 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal(before.previous.to, addDays(date, -14));
   trial.sponsor.from = addDays(date, 1);
   assert.equal((await save({ settings: trial, revision: before.revision })).status, 200);
-  assert.equal((await (await api.GET()).json()).sponsor, undefined);
+  assert.equal((await (await api.GET(request('GET'))).json()).sponsor, undefined);
   assert.equal((await send({ kind: 'coupon', key: 'KKW1' })).status, 400);
   assert.equal(
     (await save({ income: { ...day, sponsorship: 2300, redemptions: 3 }, revision: before.income[0].revision }))

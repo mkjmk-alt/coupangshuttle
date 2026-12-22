@@ -1,10 +1,13 @@
+import { partnerHostAllowed } from '@/utils/siteMigration';
 import { countEvent, failure, json, parseEvent, publicOffers, readBody } from '@/utils/insightsServer';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  return json(await publicOffers());
+export async function GET(request: Request) {
+  const data = await publicOffers();
+  const enabled = partnerHostAllowed(request.url, process.env.PARTNERS_SITE_HOST, process.env.NODE_ENV);
+  return json(enabled ? data : { ...data, offers: [] });
 }
 
 export async function POST(request: Request) {

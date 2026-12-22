@@ -7,6 +7,7 @@ import {
   validateIndexPayload,
 } from '../src/services/dataRepository.mjs';
 import { formatDistance, sortStopsByDistance } from '../src/services/nearbyStops.ts';
+import { resolveShuttleUrls } from '../src/services/shuttleLinks.mjs';
 
 const indexPayload = {
   version: 'abc123',
@@ -131,7 +132,7 @@ test('storage write failures do not replace fresh network results with stale res
   assert.equal((await repo.loadIndex()).source, 'network');
 });
 
-test('loads a center from the network and returns the cached copy offline', async () => {
+test('a Pages address change still recovers the previous install’s index and timetable offline', async () => {
   let calls = 0;
   const storage = createStorage();
   const repository = new DataRepository({
@@ -139,37 +140,49 @@ test('loads a center from the network and returns the cached copy offline', asyn
     storage,
     fetcher: async (url) => {
       calls += 1;
+      if (url.endsWith('/data/shuttle_index.json')) return jsonResponse(indexPayload);
       assert.equal(url, 'https://coupangshuttle.pages.dev/data/centers/KKW1.json?v=abc123');
       return jsonResponse(centerPayload);
     },
   });
 
+  assert.equal((await repository.loadIndex()).source, 'network');
   const online = await repository.loadCenter('KKW1', 'abc123');
   assert.equal(online.source, 'network');
   assert.equal(online.data.shifts.주간조.광주1[0].Name, '정류장 A');
 
+  assert.ok(await storage.get('shuttle-index-cache-v1'));
+  assert.ok(await storage.get('shuttle-center-cache-v1:KKW1'));
+  const requests = [];
   const offlineRepository = new DataRepository({
-    baseUrl: 'https://coupangshuttle.pages.dev',
+    baseUrl: resolveShuttleUrls().data,
     storage,
-    fetcher: async () => { throw new Error('offline'); },
+    fetcher: async url => { requests.push(url); throw new Error('offline'); },
   });
+  const index = await offlineRepository.loadIndex();
+  assert.equal(index.source, 'cache');
+  assert.deepEqual(index.data, indexPayload);
   const offline = await offlineRepository.loadCenter('KKW1', 'abc123');
   assert.equal(offline.source, 'cache');
   assert.equal(offline.data.center.name, '광주1센터 (KKW1)');
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
+  assert.deepEqual(requests, [
+    'https://shuttlemap.pages.dev/data/shuttle_index.json',
+    'https://shuttlemap.pages.dev/data/centers/KKW1.json?v=abc123',
+  ]);
 });
 
 test('does not replace a valid cache with an invalid network response', async () => {
   const storage = createStorage();
   const online = new DataRepository({
-    baseUrl: 'https://coupangshuttle.pages.dev',
+    baseUrl: resolveShuttleUrls().data,
     storage,
     fetcher: async () => jsonResponse(centerPayload),
   });
   await online.loadCenter('KKW1', 'abc123');
 
   const invalid = new DataRepository({
-    baseUrl: 'https://coupangshuttle.pages.dev',
+    baseUrl: resolveShuttleUrls().data,
     storage,
     fetcher: async () => jsonResponse({ code: 'KKW1' }),
   });

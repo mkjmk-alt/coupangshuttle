@@ -1,3 +1,4 @@
+import { editorBackend } from '@/utils/siteMigration';
 import { secretsMatch } from '@/utils/editorKey';
 import { routeChanges } from '@/utils/timetableChanges';
 import { NextResponse } from 'next/server';
@@ -651,6 +652,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const upstream = await editorBackend(request, '/api/save-data');
+  if (upstream) return upstream;
   try {
     const editorKey = process.env.EDITOR_KEY;
     const githubToken = process.env.GITHUB_TOKEN;

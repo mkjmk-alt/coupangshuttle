@@ -1,3 +1,4 @@
+import { editorBackend } from '@/utils/siteMigration';
 import { secretsMatch } from '@/utils/editorKey';
 import { failure, getReport, json, readBody, saveReport } from '@/utils/insightsServer';
 
@@ -13,6 +14,8 @@ function authenticate(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const upstream = await editorBackend(request, '/api/editor/insights');
+  if (upstream) return upstream;
   const denied = authenticate(request);
   if (denied) return denied;
   try {
@@ -23,6 +26,8 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const upstream = await editorBackend(request, '/api/editor/insights');
+  if (upstream) return upstream;
   const denied = authenticate(request);
   if (denied) return denied;
   try {

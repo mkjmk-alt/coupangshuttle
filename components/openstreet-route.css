@@ -1,0 +1,10 @@
+/* Leaflet's panes and controls must stay below the shared route actions and site navigation. */
+.route-map-canvas .route-osm { position: absolute; inset: 0; isolation: isolate; }
+.route-osm .route-osm-map { width: 100%; height: 100%; background-color: #ecf5f1; }
+.route-osm .route-osm-anchor .map-pin { left: 0; top: 0; width: max-content; }
+.route-osm .leaflet-control-attribution { max-width: 100%; font-size: 11px; }
+.route-osm .route-osm-error {
+  position: absolute; z-index: 1050; top: 55px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 85%; padding: 6px 9px; border-radius: 8px;
+  background: var(--card); color: #8e4215; font-size: 13px; pointer-events: none;
+}

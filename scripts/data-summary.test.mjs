@@ -76,7 +76,7 @@ assert.equal(matchesCenterSearch(['ANS5', '안성5센터', '경기도 안성시'
 assert.equal(matchesCenterSearch(['INC4', '인천4센터', '인천광역시 서구'], '인천광역'), true);
 assert.equal(matchesCenterSearch(['INC4', '인천4센터', '인천광역시 서구'], '인천 광역시 서구'), true);
 
-const routeUrl = new URL(getCenterRouteUrl('ANS5', '오후조', '안성 A+B '), 'https://coupangshuttle.pages.dev');
+const routeUrl = new URL(getCenterRouteUrl('ANS5', '오후조', '안성 A+B '), 'https://shuttlemap.pages.dev');
 assert.equal(routeUrl.pathname, '/stops');
 assert.deepEqual(Object.fromEntries(routeUrl.searchParams), {
   center: 'ANS5',
