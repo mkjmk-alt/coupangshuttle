@@ -5,26 +5,45 @@ import { formatCenterName } from '@/utils/centerDisplay';
 import type { Report } from '@/utils/insights';
 import { rankRoutes, routeMetrics, routesCsv, shiftLabel } from '@/utils/routeAnalytics';
 import type { ShuttleData } from './types';
+import { collectIssues, indexIssues, issueKey, labels, type IssueRoute, type IssueRow } from './stopIssues';
 import panel from './insights.module.css';
 import styles from './routeAnalytics.module.css';
 
-type Props = { report: Report; centers: ShuttleData | null };
+type Props = { report: Report; centers: ShuttleData | null; onReview: (route: IssueRoute) => void };
 type Metrics = ReturnType<typeof routeMetrics>;
 const number = (n: number) => n.toLocaleString('ko-KR');
 const percent = (fraction: number | null) => fraction === null ? '—' : (fraction * 100).toFixed(1) + '%';
 const pageSize = 8;
 
-function RouteRanking({ report, centers, routes }: Props & { routes: Metrics['routes'] }) {
+function IssueBadge({ rows, route, onReview }: {
+  rows?: IssueRow[]; route: IssueRoute; onReview: Props['onReview'];
+}) {
+  if (!rows?.length) return null;
+  const types = [...new Set(rows.flatMap(row => row.issues))].map(issue => labels[issue]);
+  const caption = types.join(' · ') + ' / 정류장 ' + number(rows.length) + '건';
+  return (
+    <button type="button" className={styles.issue}
+      aria-label={[route.center, shiftLabel(route.shift), route.name, caption, '빠른 수정'].join(' ')}
+      onClick={() => onReview({ center: route.center, shift: route.shift, name: route.name })}>
+      <span>{caption}</span>
+      <span>빠른 수정 ›</span>
+    </button>
+  );
+}
+
+function RouteRanking({ report, centers, routes, onReview }: Props & { routes: Metrics['routes'] }) {
   const [center, setCenter] = useState('');
   const [shift, setShift] = useState('');
   const [query, setQuery] = useState('');
+  const [onlyIssues, setOnlyIssues] = useState(false);
   const [page, setPage] = useState(0);
+  const issues = useMemo(() => centers && indexIssues(collectIssues(centers)), [centers]);
   const centerName = (code: string) => formatCenterName(centers?.[code]?.center.name || code, code);
   const codes = [...new Set(routes.map(route => route.center))]
     .sort((a, b) => centerName(a).localeCompare(centerName(b), 'ko-KR', { numeric: true }));
   const shifts = [...new Set(routes.filter(r => !center || r.center === center).map(r => r.shift))]
     .sort((a, b) => shiftLabel(a).localeCompare(shiftLabel(b), 'ko-KR', { numeric: true }));
-  const ranked = rankRoutes(routes, center, shift, query);
+  const ranked = rankRoutes(onlyIssues && issues ? routes.filter(r => issues.has(issueKey(r))) : routes, center, shift, query);
   const total = ranked.reduce((sum, r) => sum + r.count, 0);
   const pages = Math.ceil(ranked.length / pageSize);
   const current = Math.min(page, Math.max(0, pages - 1));
@@ -77,13 +96,26 @@ function RouteRanking({ report, centers, routes }: Props & { routes: Metrics['ro
                 onChange={event => { setQuery(event.target.value); setPage(0); }} />
             </label>
           </div>
+          {issues ? (
+            <div className={panel.between}>
+              <label className={panel.toggle}>
+                <input type="checkbox" checked={onlyIssues} onChange={event => {
+                  setOnlyIssues(event.target.checked);
+                  setPage(0);
+                }} />
+                오류 있는 노선만 보기
+              </label>
+              <small>오류는 현재 편집 중인 정류장 자료 기준입니다. 통합 조회는 모든 근무조의 같은 노선을 확인합니다.</small>
+            </div>
+          ) : <p className={panel.empty}>정류장 자료가 없어 현재 노선 오류를 점검할 수 없습니다.</p>}
           <div className={panel.between}>
             <strong role="status">노선 {number(ranked.length)}개 · 조회 {number(total)}회</strong>
-            {(center || shift || query) && (
+            {(center || shift || query || onlyIssues) && (
               <button type="button" onClick={() => {
                 setCenter('');
                 setShift('');
                 setQuery('');
+                setOnlyIssues(false);
                 setPage(0);
               }}>필터 초기화</button>
             )}
@@ -92,7 +124,7 @@ function RouteRanking({ report, centers, routes }: Props & { routes: Metrics['ro
           {ranked.length > 0 && (
             <ol className={styles.ranks} aria-label="노선 조회 순위" start={first + 1}>
               {ranked.slice(first, first + pageSize).map(r => (
-                <li key={JSON.stringify([r.center, r.shift, r.name])}>
+                <li key={issueKey(r)}>
                   <span className={styles.rank} data-leading={r.rank <= 3}>{number(r.rank)}위</span>
                   <div>
                     <strong>{r.name}</strong>
@@ -105,6 +137,7 @@ function RouteRanking({ report, centers, routes }: Props & { routes: Metrics['ro
                   <div className={styles.bar} aria-hidden="true">
                     <span style={{ width: r.count / ranked[0].count * 100 + '%' }} />
                   </div>
+                  <IssueBadge rows={issues?.get(issueKey(r))} route={r} onReview={onReview} />
                 </li>
               ))}
             </ol>
@@ -147,7 +180,7 @@ function SearchOutcomes({ metrics: { searches, searchTotal } }: { metrics: Metri
           ))}
         </ul>
       )}
-      <small>검색어는 저장하지 않습니다. 검색 결과가 있는지 여부만 검색 유형별로 집계합니다.</small>
+      <small>검색어는 저장하지 않습니다. 자료를 불러오지 못한 경우는 결과 없음에서 제외합니다.</small>
     </section>
   );
 }
@@ -181,15 +214,50 @@ function RouteActions({ metrics: { actions, viewed } }: { metrics: Metrics }) {
   );
 }
 
-export default function RouteAnalytics({ report, centers }: Props) {
+function SearchRecovery({ metrics: { recovery, searches } }: { metrics: Metrics }) {
+  return (
+    <section className={panel.card}>
+      <h2>검색 결과가 없을 때 다시 검색해 노선을 찾은 비율</h2>
+      <div className={styles.summary}>
+        <strong>{percent(recovery.rate)}</strong>
+        <span>첫 실패 {number(recovery.started)}건 → 재검색 {number(recovery.retried)}건 → 노선 조회 {number(recovery.recovered)}건</span>
+      </div>
+      <p>첫 실패 후 같은 날 30분 이내에 다시 검색하고 결과를 선택해 노선을 연 비율입니다. 연속된 실패는 한 건으로 묶고 처음 검색한 유형으로 분류합니다.</p>
+      <div className={panel.between}>
+        <strong>자료 불러오기 실패 {number(recovery.errors)}건</strong>
+        <small>검색 실패와 별도로 집계합니다.</small>
+      </div>
+      {!recovery.started && !recovery.errors && !recovery.retried && !recovery.recovered ? (
+        <p className={panel.empty}>이 기간에는 재검색 분석 기록이 없습니다.</p>
+      ) : (
+        <ul className={styles.recovery}>
+          {searches.map(({ type, label, recovery: item }) => (
+            <li key={type}>
+              <div className={panel.between}>
+                <b>{label}</b>
+                <strong>{percent(item.rate)}</strong>
+              </div>
+              <small>첫 실패 {number(item.started)}건 · 재검색 {number(item.retried)}건 · 노선 조회 {number(item.recovered)}건</small>
+              <small>자료 불러오기 실패 {number(item.errors)}건</small>
+            </li>
+          ))}
+        </ul>
+      )}
+      <small>첫 실패 수가 없거나 집계가 맞지 않으면 ‘—’로 표시합니다.</small>
+    </section>
+  );
+}
+
+export default function RouteAnalytics({ report, centers, onReview }: Props) {
   const metrics = useMemo(() => routeMetrics(report.rows), [report.rows]);
   return (
     <div className={panel.stack}>
-      <RouteRanking key={report.from + report.to} report={report} centers={centers} routes={metrics.routes} />
+      <RouteRanking key={report.from + report.to} report={report} centers={centers} routes={metrics.routes} onReview={onReview} />
       <div className={styles.pair}>
         <SearchOutcomes metrics={metrics} />
         <RouteActions metrics={metrics} />
       </div>
+      <SearchRecovery metrics={metrics} />
     </div>
   );
 }

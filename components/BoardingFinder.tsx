@@ -2,9 +2,10 @@
 
 import { useImperativeHandle, type ComponentProps } from 'react';
 import { BoardingFinder as SharedFinder, type BoardingSearchState } from '../shared/BoardingFinder';
-import { useSearchOutcome } from './SiteInsights';
+import { useSearchLoadError, useSearchOutcome } from './SiteInsights';
 
-function BoardingSearchObserver({ query, matched, ready, confirm }: BoardingSearchState) {
+function BoardingSearchObserver({ query, matched, ready, failed, confirm }: BoardingSearchState) {
+  useSearchLoadError('boarding', failed);
   const confirmSearch = useSearchOutcome('boarding', query, matched, ready);
   useImperativeHandle(confirm, () => confirmSearch, [confirmSearch]);
   return null;

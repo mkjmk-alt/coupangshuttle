@@ -2,21 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ShuttleIcon from '@/components/ShuttleIcon';
-import { formatCenterName, getCenterHomepage, matchesCenterSearch } from '@/utils/centerDisplay';
+import { getCenterHomepage, matchesCenterSearch } from '@/utils/centerDisplay';
 import {
   getStopCoordinates, getStopIssues, getStopMapLinks, hasAddress, parseTime, readCoordinatePair,
   storedMapPoint, withStopMapLinks, type StopIssue,
 } from '@/utils/dataSummary';
 import type { ShuttleData, Stop, StopTarget } from './types';
+import { collectIssues, indexIssues, issueKey, labels, type IssueRoute, type IssueRow } from './stopIssues';
 
-const labels = {
-  missing: '좌표 누락',
-  invalid: '좌표 오류',
-  time: '시각 오류',
-  'time-order': '시각 역순',
-  address: '주소 누락',
-  link: '지도 링크 불일치',
-};
 const issueIcons = { missing: 'pin', invalid: 'map', time: 'clock', 'time-order': 'compare', address: 'center', link: 'out' } as const;
 const categories = Object.keys(labels) as StopIssue[];
 const pageSize = 6;
@@ -24,17 +17,10 @@ const button = 'min-h-10 rounded-xl border border-slate-200 bg-white px-3 py-2 t
 const primary = 'min-h-10 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-40';
 const field = 'w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:outline-2 focus:outline-indigo-500';
 
-interface IssueRow extends StopTarget {
-  center: string;
-  stop: Stop;
-  previous?: Stop;
-  following?: Stop;
-  issues: StopIssue[];
-}
-
 interface Props {
   data: ShuttleData;
   persistedData: ShuttleData | null;
+  initialReview: IssueRoute | null;
   saving: boolean;
   onApply: (target: StopTarget, replacement: Stop) => void;
   onOpenRoute: (target: StopTarget) => void;
@@ -42,30 +28,6 @@ interface Props {
 
 function getRowStop(data: ShuttleData | null, { fc, shift, route, idx }: StopTarget) {
   return data?.[fc]?.shifts[shift]?.[route]?.[idx];
-}
-
-// Route arrays are replaced on edit. Recheck only those routes during typing.
-const routeChecks = new WeakMap<Stop[], StopIssue[][]>();
-function collectIssues(data: ShuttleData) {
-  const rows: IssueRow[] = [];
-  for (const [fc, card] of Object.entries(data)) {
-    const center = formatCenterName(card.center?.name || fc, fc);
-    for (const [shift, routes] of Object.entries(card.shifts)) {
-      for (const [route, stops] of Object.entries(routes)) {
-        let checks = routeChecks.get(stops);
-        if (!checks) {
-          checks = stops.map((stop, idx) => getStopIssues(stop, stops[idx - 1]));
-          routeChecks.set(stops, checks);
-        }
-        checks.forEach((issues, idx) => {
-          if (issues.length) rows.push({
-            fc, center, shift, route, idx, stop: stops[idx], previous: stops[idx - 1], following: stops[idx + 1], issues,
-          });
-        });
-      }
-    }
-  }
-  return rows;
 }
 
 function rowKey(row: StopTarget) {
@@ -82,13 +44,13 @@ function issueDescription({ stop, previous, issues }: IssueRow) {
   }).join(' / ');
 }
 
-export default function StopIssuePanel({ data, persistedData, saving, onApply, onOpenRoute }: Props) {
+export default function StopIssuePanel({ data, persistedData, initialReview, saving, onApply, onOpenRoute }: Props) {
   const [expanded, setExpanded] = useState(true);
   const [category, setCategory] = useState<StopIssue | 'all'>('all');
-  const [center, setCenter] = useState('');
+  const [review, setReview] = useState(initialReview);
+  const [center, setCenter] = useState(initialReview?.center ?? '');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [activeStop, setActiveStop] = useState<Stop | null>(null);
   const [lastEdit, setLastEdit] = useState<{ row: IssueRow; after: Stop } | null>(null);
   const rows = useMemo(() => collectIssues(data), [data]);
   const missingCenters = Object.keys(data).filter(code => !hasAddress(data[code].center?.address));
@@ -96,11 +58,13 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
     const codes = new Map(rows.map(row => [row.fc, row.center]));
     return [...codes].sort((a, b) => a[1].localeCompare(b[1], 'ko', { numeric: true }));
   }, [rows]);
-  const scoped = useMemo(() => rows.filter(row =>
+  const source = useMemo(() => review ? indexIssues(rows).get(issueKey(review)) ?? [] : rows, [rows, review]);
+  const scoped = useMemo(() => source.filter(row =>
     (!center || row.fc === center) && (!search.trim() || matchesCenterSearch(
       [row.fc, row.center, row.shift, row.route, row.stop.Name, row.stop.Address, row.stop.Time], search,
     )),
-  ), [center, rows, search]);
+  ), [center, source, search]);
+  const [activeStop, setActiveStop] = useState<Stop | null>(() => review ? scoped[0]?.stop ?? null : null);
   const filtered = scoped.filter(row => category === 'all' || row.issues.includes(category));
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(page, pages - 1);
@@ -110,6 +74,14 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
   const next = activeIndex < 0 ? undefined : filtered[activeIndex + 1];
   const undoable = lastEdit && getRowStop(data, lastEdit.row) === lastEdit.after
     && getRowStop(persistedData, lastEdit.row) !== lastEdit.after;
+
+  function resetFilters() {
+    setReview(null);
+    setSearch('');
+    setCenter('');
+    setCategory('all');
+    setPage(0);
+  }
 
   function showNext(replacement?: Stop) {
     if (!active) return;
@@ -142,6 +114,12 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
         {!!missingCenters.length && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <strong>센터 대표 주소 미등록</strong> · {missingCenters.join(', ')} · 센터의 공식 주소가 등록되기 전에도 시간표는 열립니다.
         </p>}
+        {review && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 px-4 py-2 text-sm font-bold text-indigo-950">
+            <span>인기 노선 점검 · {review.center} · {review.shift === 'all' ? '전체 근무조' : review.shift} · {review.name}</span>
+            <button type="button" className={button} onClick={resetFilters}>전체 오류 보기</button>
+          </div>
+        )}
         <div className="issue-stats" aria-label="오류 유형" role="group">
           {categories.map(type => (
             <button key={type} aria-pressed={category === type} onClick={() => {
@@ -158,14 +136,14 @@ export default function StopIssuePanel({ data, persistedData, saving, onApply, o
           <button className={(category === 'all' ? primary : button) + ' shrink-0'} aria-pressed={category === 'all'}
             onClick={() => { setCategory('all'); setPage(0); }}>전체 {scoped.length}</button>
           <select aria-label="오류 센터 선택" className={field + ' sm:max-w-64'} value={center}
-            onChange={event => { setCenter(event.target.value); setPage(0); }}>
+            onChange={event => { setReview(null); setCenter(event.target.value); setPage(0); }}>
             <option value="">전체 센터</option>
             {center && !centers.some(([code]) => code === center) && <option value={center}>{center} · 오류 없음</option>}
             {centers.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
           </select>
           <input className={field} type="search" aria-label="데이터 오류 검색" placeholder="센터·근무조·노선·정류장·주소 검색"
             value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} />
-          <button className={button + ' shrink-0'} onClick={() => { setSearch(''); setCenter(''); setCategory('all'); setPage(0); }}>
+          <button className={button + ' shrink-0'} onClick={resetFilters}>
             필터 초기화
           </button>
         </div>

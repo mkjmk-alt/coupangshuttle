@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { DepartureClock, DepartureRemaining } from '../shared/DepartureClock';
 import { StopDirections } from '../shared/StopDirections';
+import { PinButton, PinnedStopCard, usePinnedStop } from './PinnedStop';
 import { BoardingFinder } from './BoardingFinder';
 import { DataUpdatePill } from './DataFreshness';
 import ShuttleIcon from './ShuttleIcon';
@@ -20,7 +21,7 @@ import { passengerStops, passengerStopName, passengerNote } from '../shared/pass
 import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader';
 import CoupangBanner from './CoupangBanner';
 import { AlertSurvey, LocalCoupon } from './CommuteOffers';
-import { useRouteView, useCenterView, useSiteInsights } from './SiteInsights';
+import { useRouteView, useCenterView, useSearchLoadError, useSiteInsights } from './SiteInsights';
 
 const ROUTE_NOTICE =
   '노선과 운행 시각은 참고용이며 변경될 수 있습니다. 탑승 전 소속 센터의 최신 공식 공지를 확인해 주세요.';
@@ -101,6 +102,13 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
     ? '센터 노선 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
     : '';
   const centerLoading = Boolean(pendingCenter && !centerLoadError);
+  const pin = usePinnedStop();
+  const [failedPin, setFailedPin] = useState('');
+  const pendingPin = pin && usesCenterFiles && data && Object.hasOwn(data, pin.center) &&
+    !loadedCenters.has(pin.center) ? pin.center : '';
+  const pinError = Boolean(pendingPin && (pendingPin === pendingCenter ? centerLoadError : pendingPin === failedPin));
+  // Prioritize a selected route. Opening the home card reuses the same center file.
+  const centerToLoad = centerLoading ? pendingCenter : pinError ? '' : pendingPin;
 
   // 비교 기능 관련 상태
   const [compareList, setCompareList] = useState<CompareItem[]>([]);
@@ -108,6 +116,8 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
   const { stats, track, behavior } = useSiteInsights();
   const comparePending = useRef(false);
   useCenterView(!centerLoading && !centerLoadError ? selectedFC : '');
+  useSearchLoadError('center', !loading && !data);
+  useSearchLoadError('route', Boolean(centerLoadError));
 
   useEffect(() => {
     let cancelled = false;
@@ -142,24 +152,29 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
   }, [attempt]);
 
   useEffect(() => {
-    if (!pendingCenter || centerLoadError) return;
+    if (!centerToLoad) return;
 
     const controller = new AbortController();
 
-    loadShuttleCenter<FCCard>(pendingCenter, dataVersion, controller.signal)
+    loadShuttleCenter<FCCard>(centerToLoad, dataVersion, controller.signal)
       .then((center) => {
         if (controller.signal.aborted) return;
-        setData((current) => current ? { ...current, [pendingCenter]: center } : current);
-        setLoadedCenters((current) => new Set([...current, pendingCenter]));
+        if (!center?.shifts || (center.code && center.code !== centerToLoad) ||
+            typeof center.shifts !== 'object' || Array.isArray(center.shifts)) {
+          throw new Error('Invalid shuttle center data');
+        }
+        setData((current) => current ? { ...current, [centerToLoad]: center } : current);
+        setLoadedCenters((current) => new Set([...current, centerToLoad]));
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        console.error(`Error loading shuttle center ${pendingCenter}:`, err);
-        setFailedCenter(pendingCenter);
+        console.error(`Error loading shuttle center ${centerToLoad}:`, err);
+        if (centerLoading) setFailedCenter(centerToLoad);
+        else setFailedPin(centerToLoad);
       });
 
     return () => controller.abort();
-  }, [pendingCenter, dataVersion, centerLoadError]);
+  }, [centerToLoad, dataVersion, centerLoading]);
 
   const fcList = useMemo(() => {
     if (!data) return [];
@@ -436,6 +451,14 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
 
   return (
     <div className="route-explorer">
+      {pin && <PinnedStopCard pin={pin} center={Object.hasOwn(data, pin.center) ? data[pin.center] : undefined}
+        loading={Boolean(pendingPin && !pinError)} failed={pinError}
+        retry={() => { setFailedPin(''); if (failedCenter === pin.center) setFailedCenter(''); }}
+        open={stop => {
+          selectRoute(pin);
+          setBoardingPick({ name: pin.name, address: pin.address, time: stop.Time.trim().padStart(5, '0') });
+        }}
+        onDirections={() => behavior('directions')} />}
       {unavailableLink && !selectedFC && (
         <p role="alert" className="route-problem">링크의 노선을 찾을 수 없습니다. 센터와 노선을 다시 선택해 주세요.</p>
       )}
@@ -474,6 +497,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
               setSelectedRoute('');
             }} />
           <RouteSelect id="shuttle-route" icon="route" label="노선" value={selectedRoute}
+            searchScope={{ center: selectedFC, shift: selectedShift || 'all' }}
             placeholder={selectedFC && !centerLoading ? '노선 없음' : '노선 선택'}
             searchLabel={routeList.length > 7 ? '노선명 검색' : undefined}
             disabled={!routeList.length || centerLoading || Boolean(centerLoadError)}
@@ -605,6 +629,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
                             aria-label={`${stop.number}번 ${stop.Name} 지도에서 보기`}
                             onClick={() => focusOnMap(stop.number)} />
                         ) : <p>위치 확인 필요</p>}
+                        <PinButton pin={pin} stop={stop} center={data[stop.fcCode]} />
                         <StopDirections stop={stop} onDirections={() => behavior('directions')} />
                       </div>
                     </li>

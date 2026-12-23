@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { campaignFrom, campaignReport, readCampaign } from '../utils/campaigns.ts';
 import { mapHealth, mapWarnings, mapSite } from '../utils/mapHealth.ts';
 import { completedSessions, deviceGroup, hourlyKey, visitTrends } from '../utils/visitAnalytics.ts';
 
@@ -604,6 +605,9 @@ test('only valid events, separate private settings and real amounts, no writes w
     assert.equal((await send(body('mapHealth', 'missing'))).status, 400);
     assert.equal(await post('mapHealth', 'example.test:ready'), 400);
     assert.equal(await post('mapHealth', 'private'), 400);
+    assert.equal((await send(body('campaign', 'qr:entry'))).status, 400);
+    for (const bad of ['custom:entry','qr:share','blog:entry:private','__proto__:save','qr:save '])
+      assert.equal(await post('campaign', bad), 400);
     for (const [kind, value] of [
       ['entryHour', '02:mobile'], ['search','stop:address'], ['behavior','viewed'],
       ['behavior','private'], ['routeRank','군자'], ['routeRank', ' ' + route],
@@ -620,6 +624,8 @@ test('only valid events, separate private settings and real amounts, no writes w
         ['behavior','saved'], ['behavior','save'], ['behavior','shared'], ['behavior','directed'],
       ]) assert.equal(await post(kind, value), 204, kind + value);
       for (const state of ['ready','timeout','error','ready','ready']) assert.equal(await post('mapHealth', state), 204);
+      for (const event of ['started','retried','recovered','error']) assert.equal(await post('search', 'center:' + event), 204);
+      for (const event of ['entry','route','save','affiliate']) assert.equal(await post('campaign', 'blog:' + event), 204);
       const a = await live();
       assert.equal(a.mapWarnings[0].host, 'other');
       assert.equal(a.mapWarnings[0].rate, 0.4);
@@ -636,6 +642,9 @@ test('only valid events, separate private settings and real amounts, no writes w
       const {rows} = await (await read()).json();
       const count = (kind, key) => rows.find(r => r.kind === kind && r.key === key)?.count;
       assert.equal(count('routeRank',route), 2);
+      assert.equal(count('search','center:recovered'), 1);
+      assert.equal(count('search','center:error'), 1);
+      assert.deepEqual(campaignReport(rows).blog, {entry:1,route:1,save:1,affiliate:1});
       assert.equal(count('behavior','save'), 2);
       for (const k of ['viewed','saved','shared','share','directions','directed']) assert.equal(count('behavior',k), 1);
       assert.equal(count('entryHour','23:mobile'), 1);
@@ -669,4 +678,27 @@ test('map health separates sites, startup and later failures, and requires a suf
   assert.equal(mapHealth(rows)[0].loads, 15);
   assert.deepEqual(mapWarnings([...rows, sample('timeout', 1, '2026-12-22')], today), []);
   assert.equal(mapWarnings([sample('missing', 1)], today).length, 1);
+});
+
+test('campaign attribution is allowlisted, first-touch, once per visit and independent of referral', () => {
+  assert.equal(campaignFrom('?via=chat&center=private'), 'chat');
+  for (const query of ['?via=blog&via=qr', '?via=private', '?via=toString', '?ref=qr', '?via='])
+    assert.equal(campaignFrom(query), undefined);
+  const now = Date.parse('2026-12-21T08:00:00+09:00');
+  const first = advanceTraffic(null, now, 'naver', 'route', 'chat');
+  assert.deepEqual(first.campaignKeys, ['chat:entry','chat:route']);
+  assert.deepEqual(first.keys, ['naver:entry','naver:route:first']);
+  assert.equal(restoreTraffic(JSON.stringify({...first.visit,campaign:'unsafe'})), null);
+  let state = first.visit;
+  const events = [];
+  for (const action of ['route', 'save', 'save', 'affiliate', 'affiliate', 'directions']) {
+    const next = advanceTraffic(restoreTraffic(JSON.stringify(state)), now, 'direct', action, 'qr');
+    events.push(...next.campaignKeys);
+    state = next.visit;
+  }
+  assert.deepEqual(events, ['chat:save','chat:affiliate']);
+  assert.ok(events.every(readCampaign));
+  assert.deepEqual(advanceTraffic(state, now+1800000, 'direct', 'route').campaignKeys, []);
+  assert.deepEqual(advanceTraffic(state, now+1800000, 'direct', 'route','qr').campaignKeys, ['qr:entry','qr:route']);
+  assert.deepEqual(advanceTraffic(null, now, 'direct','save','blog').campaignKeys, ['blog:entry']);
 });

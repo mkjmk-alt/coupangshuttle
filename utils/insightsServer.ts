@@ -1,4 +1,5 @@
 import { getRequestContext } from '@cloudflare/next-on-pages';
+import { readCampaign } from '@/utils/campaigns';
 import { SITE_HOST } from '@/utils/siteUrl';
 import { isMapStatus, mapSite, mapWarnings } from '@/utils/mapHealth';
 import { conversions, readTrafficKey } from '@/utils/insightsTraffic';
@@ -243,11 +244,14 @@ export function parseEvent(body: Record<string, unknown>) {
       case 'routeRank':
         if (publicRoute(key)) return { kind, key };
         break;
+      case 'campaign':
+        if (readCampaign(key)) return { kind, key };
+        break;
       case 'mapHealth':
         if (isMapStatus(key)) return { kind, key };
         break;
       case 'search':
-        if (/^(center|route|boarding|stop):(hit|miss)$/.test(key)) return { kind, key };
+        if (/^(center|route|boarding|stop):(hit|miss|started|retried|recovered|error)$/.test(key)) return { kind, key };
         break;
       case 'behavior':
         if ([...Object.keys(conversions), ...Object.values(conversions)].includes(key)) return { kind, key };
@@ -438,7 +442,7 @@ async function database() {
 export async function countEvent(event: ReturnType<typeof parseEvent>, headers: Headers, host: string) {
   // Tabs open before the new consent notice only participate in the original daily counts.
   const expanded = headers.get('x-shuttle-stats') === 'usage';
-  if (!expanded && ['behavior', 'search', 'routeRank', 'mapHealth'].includes(event.kind)) {
+  if (!expanded && ['behavior', 'search', 'routeRank', 'mapHealth', 'campaign'].includes(event.kind)) {
     throw new InvalidInput('확장 통계 동의가 필요합니다.');
   }
   const db = await database();
@@ -573,7 +577,7 @@ export async function getReport(url: URL): Promise<Report> {
     readSettings(db),
     db
       .prepare(`SELECT day,kind,dimension AS key,count FROM shuttle_daily WHERE day BETWEEN ? AND ?
-        AND kind!='routeRank' AND (day>=? OR kind NOT IN ('entryHour','search','behavior','mapHealth')) ORDER BY day`)
+        AND kind!='routeRank' AND (day>=? OR kind NOT IN ('entryHour','search','behavior','mapHealth','campaign')) ORDER BY day`)
       .bind(previousFrom, to, from)
       .all<MetricRow>(),
     db

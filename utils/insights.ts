@@ -130,7 +130,7 @@ export type Income = {
 };
 export type DailyIncome = Income & { revision: number };
 export type Metric = 'view' | 'traffic' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'firstClick' | 'catalogOpen' | 'ad' | 'survey' | 'coupon'
-  | 'entryHour' | 'mapHealth' | 'behavior' | 'search' | 'routeRank';
+  | 'entryHour' | 'campaign' | 'mapHealth' | 'behavior' | 'search' | 'routeRank';
 export type MetricRow = { day: string; kind: Metric; key: string; count: number };
 export type Report = {
   settings: Settings;

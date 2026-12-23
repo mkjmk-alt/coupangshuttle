@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { passengerNote, passengerStopName } from '../shared/passengerStops.mjs';
 import { DepartureClock, DepartureRemaining } from '../shared/DepartureClock';
 import { StopDirections } from '../shared/StopDirections';
+import { PinButton, usePinnedStop } from './PinnedStop';
 import { BoardingFinder } from './BoardingFinder';
 import RouteShortcuts, { type RouteChoice } from './RouteShortcuts';
-import { useRouteView, useCenterView, useSearchOutcome, useSiteInsights } from './SiteInsights';
+import { useRouteView, useCenterView, useSearchLoadError, useSearchOutcome, useSiteInsights } from './SiteInsights';
 import { getStopMapLinks, parseTime } from '@/utils/dataSummary';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
@@ -47,6 +48,7 @@ export default function StopGuide() {
   const [attempt, setAttempt] = useState(0);
   const [unknownCenter, setUnknownCenter] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const pin = usePinnedStop();
   const [loadedCenters, setLoadedCenters] = useState<GuideShuttleData>({});
   const [failedCenter, setFailedCenter] = useState('');
   const [selectedFC, setSelectedFC] = useState('');
@@ -55,7 +57,7 @@ export default function StopGuide() {
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [typedSearch, setTypedSearch] = useState(false);
-  const { behavior } = useSiteInsights();
+  const { behavior, search } = useSiteInsights();
   const [sortMode, setSortMode] = useState<'route' | 'name'>('route');
   const [copiedStopId, setCopiedStopId] = useState('');
 
@@ -67,6 +69,8 @@ export default function StopGuide() {
   const centerLoadError = selectedFC && selectedFC === failedCenter ? CENTER_LOAD_ERROR : '';
   const centerLoading = Boolean(selectedFC && usesCenterFiles && !selectedCenter && !centerLoadError);
   const showResults = !centerLoading && !centerLoadError;
+  useSearchLoadError('center', !loading && !data);
+  useSearchLoadError('stop', Boolean(centerLoadError));
 
   useEffect(() => {
     let cancelled = false;
@@ -361,12 +365,13 @@ export default function StopGuide() {
 
             {visibleStops.length > 0 ? (
               <DepartureClock stops={visibleStops}>
-                <ol className="stop-guide-list" onClickCapture={confirmSearch}>
+                <ol className="stop-guide-list">
                   {visibleStops.map((stop) => {
                     const stopId = `${stop.fcCode}-${stop.shift}-${stop.route}-${stop.routeIndex}`;
                     const maps = getStopMapLinks(stop);
                     const photo = getPhoto(stop);
                     const note = passengerNote(stop);
+                    const target = { center: stop.fcCode, shift: stop.shift, route: stop.route };
 
                     return (
                       <li key={stopId} className="stop-guide-item">
@@ -377,16 +382,25 @@ export default function StopGuide() {
                         <div className="stop-guide-item-body">
                           <h3>{passengerStopName(stop)}</h3>
                           {(!activeRoute || !activeShift) && <div className="stop-guide-item-meta">
-                            <button type="button" className="stop-open-route" onClick={() =>
-                              openRoute({ center: stop.fcCode, shift: stop.shift, route: stop.route })
-                            }>{stop.shift} · {stop.route} 시간표 보기</button>
+                            <button type="button" className="stop-open-route" onClick={() => {
+                              confirmSearch(target);
+                              openRoute(target);
+                            }}>{stop.shift} · {stop.route} 시간표 보기</button>
                           </div>}
                           <DepartureRemaining stop={stop} />
                           <p>{stop.Address || '주소 정보가 없습니다.'}</p>
                           {!maps && <p>위치 확인 필요</p>}
                           {note && <div className="stop-guide-note">{note}</div>}
                         </div>
-                        <div className="stop-guide-item-actions">
+                        <div className="stop-guide-item-actions" onClickCapture={event => {
+                          if (!(event.target instanceof Element) || !event.target.closest('a,button')) return;
+                          if (activeShift && activeRoute) {
+                            // Here the single timetable is already open. Require action on a visible match.
+                            confirmSearch(target);
+                            search({ kind: 'open', target });
+                          } else confirmSearch();
+                        }}>
+                          <PinButton pin={pin} stop={stop} center={selectedCenter} />
                           <StopDirections stop={stop} onDirections={() => behavior('directions')} />
                           {stop.Address && <button type="button" onClick={() => handleCopyAddress(stop)}>
                             {copiedStopId === stopId ? '복사됨' : '주소 복사'}

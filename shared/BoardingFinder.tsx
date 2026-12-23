@@ -18,7 +18,8 @@ export interface BoardingSearchState {
   query: string;
   matched: boolean;
   ready: boolean;
-  confirm: Ref<() => void>;
+  failed: boolean;
+  confirm: Ref<(result: Pick<Boarding, 'center' | 'shift' | 'route'>) => void>;
 }
 
 interface Props {
@@ -33,7 +34,7 @@ const pageSize = 12;
 export function BoardingFinder({ version, base = '', centers, onSelect, SearchObserver }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const confirmSearch = useRef<(() => void) | null>(null);
+  const confirmSearch = useRef<((result: Pick<Boarding, 'center' | 'shift' | 'route'>) => void) | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(pageSize);
@@ -80,7 +81,7 @@ export function BoardingFinder({ version, base = '', centers, onSelect, SearchOb
   return (
     <section className="boarding-finder" aria-label="정류장으로 센터 찾기">
       {SearchObserver && <SearchObserver query={query} matched={matches.length > 0}
-        ready={open && eligible && !!active?.rows} confirm={confirmSearch} />}
+        ready={open && eligible && !!active?.rows} failed={active?.rows === null} confirm={confirmSearch} />}
       <button className="boarding-toggle" type="button" aria-expanded={open} aria-controls={id}
         onClick={() => {
           setOpen(!open);
@@ -128,7 +129,11 @@ export function BoardingFinder({ version, base = '', centers, onSelect, SearchOb
             <ul>
               {results.slice(0, limit).map((row, i) => (
                 <li key={i}>
-                  <button type="button" onClick={() => { confirmSearch.current?.(); setOpen(false); onSelect(row); }}>
+                  <button type="button" onClick={() => {
+                    confirmSearch.current?.({ center: row.center, shift: row.shift, route: row.route });
+                    setOpen(false);
+                    onSelect(row);
+                  }}>
                     <b>{row.time || '미확인'}</b>
                     <span>
                       <strong>{centers[row.center]?.center?.name || row.center}</strong>

@@ -1,3 +1,4 @@
+import { campaigns, type Campaign } from '@/utils/campaigns';
 import { addDays, kstDay, type MetricRow } from '@/utils/insights';
 
 export const TRAFFIC_STORAGE = 'shuttle.traffic';
@@ -39,18 +40,19 @@ export const conversions = { save: 'saved', directions: 'directed', share: 'shar
 export type Behavior = keyof typeof conversions;
 const behaviors = Object.keys(conversions) as Behavior[];
 export type TrafficVisit = {
-  source: TrafficSource; last: number; seen: TrafficAction[]; step: number; converted: Behavior[];
+  campaign?: Campaign; source: TrafficSource; last: number; seen: TrafficAction[]; step: number; converted: Behavior[];
 };
 
 export function restoreTraffic(serialized: string | null): TrafficVisit | null {
   if (!serialized) return null;
   try {
-    const { source, last, seen, step, converted = [] } = JSON.parse(serialized);
+    const { source, last, seen, step, converted = [], campaign } = JSON.parse(serialized);
     if (!sourceKeys.includes(source) || !Number.isFinite(last)
       || !Array.isArray(seen) || seen.length > actionKeys.length || !seen.every((item) => actionKeys.includes(item))
       || !Array.isArray(converted) || converted.length > behaviors.length || !converted.every(item => behaviors.includes(item))
       || !Number.isInteger(step) || step < 0 || step > 4) return null;
-    return { source, last, seen, step, converted };
+    if (campaign !== undefined && !campaigns.includes(campaign)) return null;
+    return { source, last, seen, step, converted, ...(campaign ? { campaign } : {}) };
   } catch {
     return null;
   }
@@ -64,12 +66,19 @@ export function advanceTraffic(
   now: number,
   source: TrafficSource,
   action?: TrafficAction | Behavior,
+  campaign?: Campaign,
 ) {
   const keys: string[] = [];
+  const campaignKeys: string[] = [];
   let visit: TrafficVisit;
   if (!previous || now < previous.last || now - previous.last >= 30 * 60000 || kstDay(now) !== kstDay(previous.last)) {
     visit = { source, last: now, seen: [], step: 0, converted: [] };
     keys.push(source + ':entry');
+    // Only the first landing of a tab visit sets attribution. Never change it on an internal link or refresh.
+    if (campaign) {
+      visit.campaign = campaign;
+      campaignKeys.push(campaign + ':entry');
+    }
   } else {
     visit = { ...previous, last: now };
   }
@@ -78,16 +87,20 @@ export function advanceTraffic(
   if (action === 'save' || action === 'directions' || action === 'share') {
     const converted = visit.seen.includes('route') && !visit.converted.includes(action);
     if (converted) visit.converted = [...visit.converted, action];
-    return { visit, keys, behavior: converted ? conversions[action] : action };
+    if (converted && action === 'save' && visit.campaign) campaignKeys.push(visit.campaign + ':save');
+    return { visit, keys, campaignKeys, behavior: converted ? conversions[action] : action };
   }
   if (action) {
     const repeat = visit.seen.includes(action);
-    if (!repeat) visit.seen = [...visit.seen, action];
+    if (!repeat) {
+      visit.seen = [...visit.seen, action];
+      if (visit.campaign && (action === 'route' || action === 'affiliate')) campaignKeys.push(visit.campaign + ':' + action);
+    }
     const advances = stepFor[action] === visit.step + 1;
     if (advances) visit.step += 1;
     keys.push([visit.source, action, repeat ? 'repeat' : 'first'].join(':') + (advances ? ':step' : ''));
   }
-  return { visit, keys };
+  return { visit, keys, campaignKeys };
 }
 
 // Bound all dimensions before D1 writes. A detail visit always starts the ordered path.

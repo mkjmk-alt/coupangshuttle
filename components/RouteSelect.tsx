@@ -13,12 +13,13 @@ interface RouteSelectProps {
   options: Choice[];
   placeholder: string;
   searchLabel?: string;
+  searchScope?: { center: string; shift: string };
   disabled?: boolean;
   onChange: (value: string) => void;
 }
 
 export default function RouteSelect({
-  id, label, icon, value, options, placeholder, searchLabel, disabled, onChange,
+  id, label, icon, value, options, placeholder, searchLabel, searchScope, disabled, onChange,
 }: RouteSelectProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -50,9 +51,11 @@ export default function RouteSelect({
   }
 
   function choose(option: Choice) {
-    confirmSearch();
+    if (icon === 'center') confirmSearch({ center: option.value });
+    if (icon === 'route' && searchScope) confirmSearch({ ...searchScope, route: option.value });
     close();
-    if (option.value !== value) onChange(option.value);
+    // Choosing the auto-preview after a search is also an explicit route selection.
+    if (option.value !== value || (icon === 'route' && query.trim())) onChange(option.value);
   }
 
   useLayoutEffect(() => {

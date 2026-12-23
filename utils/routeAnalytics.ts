@@ -18,6 +18,14 @@ const behaviors = [
 
 const rate = (part: number, total: number) => total && part <= total ? part / total : null;
 
+function recoveryCounts(started: number, retried: number, recovered: number, errors: number) {
+  // Old rows only have hit/miss. Never use them as the denominator for this new funnel.
+  return {
+    started, retried, recovered, errors,
+    rate: recovered <= retried && retried <= started ? rate(recovered, started) : null,
+  };
+}
+
 function readRoute(key: string): RouteCount | null {
   try {
     const tuple = JSON.parse(key);
@@ -52,10 +60,16 @@ export function routeMetrics(rows: readonly MetricRow[]) {
   const searches = Object.entries(searchLabels).map(([type, label]) => {
     const misses = search.get(type + ':miss') ?? 0;
     const searches = misses + (search.get(type + ':hit') ?? 0);
-    return { type, label, searches, misses, rate: rate(misses, searches) };
+    const recovery = recoveryCounts(
+      search.get(type + ':started') ?? 0, search.get(type + ':retried') ?? 0,
+      search.get(type + ':recovered') ?? 0, search.get(type + ':error') ?? 0,
+    );
+    return { type, label, searches, misses, rate: rate(misses, searches), recovery };
   });
   const total = searches.reduce((sum, row) => sum + row.searches, 0);
   const misses = searches.reduce((sum, row) => sum + row.misses, 0);
+  const sum = (key: 'started' | 'retried' | 'recovered' | 'errors') =>
+    searches.reduce((n, row) => n + row.recovery[key], 0);
   const viewed = behavior.get('viewed') ?? 0;
   const actions = behaviors.map(([action, converted, label]) => {
     const count = behavior.get(action) ?? 0;
@@ -65,6 +79,7 @@ export function routeMetrics(rows: readonly MetricRow[]) {
   return {
     routes: Array.from(ranks.values()), searches, viewed, actions,
     searchTotal: { searches: total, misses, rate: rate(misses, total) },
+    recovery: recoveryCounts(sum('started'), sum('retried'), sum('recovered'), sum('errors')),
   };
 }
 

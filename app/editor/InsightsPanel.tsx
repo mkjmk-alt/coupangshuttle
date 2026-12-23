@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { addDays, kstDay, type DailyIncome, type Income, type Report, type Settings } from '@/utils/insights';
 import ShuttleIcon from '@/components/ShuttleIcon';
 import type { ShuttleData } from './types';
+import type { IssueRoute } from './stopIssues';
 import { AffiliateBreakdown, Overview, Revenue, TrafficPanel } from './InsightsReport';
 import { LiveVisits, VisitTrends } from './VisitAnalytics';
 import RevenueAnalytics from './RevenueAnalytics';
@@ -26,7 +27,7 @@ async function request(editorKey: string, query: string, init: RequestInit) {
   return body;
 }
 
-type Props = { editorKey: string; centers: ShuttleData | null; onBack: () => void; analytics: boolean };
+type Props = { editorKey: string; centers: ShuttleData | null; onBack: (review?: IssueRoute) => void; analytics: boolean };
 export default function InsightsPanel({ editorKey, centers, onBack, analytics }: Props) {
   const [analyzing, setAnalyzing] = useState(analytics);
   const [page, setPage] = useState<(typeof analysis)[number]>('방문 현황');
@@ -228,7 +229,9 @@ export default function InsightsPanel({ editorKey, centers, onBack, analytics }:
             <Overview report={report} centers={centers}><VisitTrends report={report} /></Overview>
           )}
           {analyzing && page === '유입 경로' && <TrafficPanel report={report} />}
-          {analyzing && page === '노선 분석' && <RouteAnalytics report={report} centers={centers} />}
+          {analyzing && page === '노선 분석' && (
+            <RouteAnalytics report={report} centers={centers} onReview={review => { if (leave()) onBack(review); }} />
+          )}
           {analyzing && page === '수익 분석' && (
             <><RevenueAnalytics report={report} /><AffiliateBreakdown report={report} /></>
           )}

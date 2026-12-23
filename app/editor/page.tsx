@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { findNewTimingIssue, getSpeedInfo, getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, withStopMapLinks } from '@/utils/dataSummary';
 import StopIssuePanel from './StopIssuePanel';
+import type { IssueRoute } from './stopIssues';
 import type { ShuttleData, Stop, StopTarget } from './types';
 
 const InsightsPanel = dynamic(() => import('./InsightsPanel'), {
@@ -571,6 +572,7 @@ function EditorContent() {
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [showInsights, setShowInsights] = useState<'analytics' | 'ads' | null>(null);
+  const [initialReview, setInitialReview] = useState<IssueRoute | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatus>('checking');
   const [editorKey, setEditorKey] = useState('');
@@ -1166,6 +1168,7 @@ function EditorContent() {
   };
 
   const handleLogout = () => {
+    setInitialReview(null);
     try {
       sessionStorage.removeItem('shuttle_editor_key');
     } catch {
@@ -1452,7 +1455,13 @@ function EditorContent() {
   }
 
   if (showInsights) {
-    return <InsightsPanel editorKey={editorKey} centers={data} analytics={showInsights === 'analytics'} onBack={() => setShowInsights(null)} />;
+    return <InsightsPanel editorKey={editorKey} centers={data} analytics={showInsights === 'analytics'}
+      onBack={(review) => {
+        setInitialReview(review ?? null);
+        setShowInsights(null);
+        window.scrollTo(0, 0);
+      }}
+    />;
   }
 
   if (loading) {
@@ -1549,6 +1558,7 @@ function EditorContent() {
         <StopIssuePanel
           data={data}
           persistedData={persistedData}
+          initialReview={initialReview}
           saving={saving}
           onApply={applyStopFix}
           onOpenRoute={jumpToRouteError}

@@ -61,7 +61,8 @@ export default function CenterDirectory({ items, children }: { items: CenterDire
                 <p className="center-directory-code">
                   {item.name.toLowerCase() === item.code.toLowerCase() ? item.region : `${item.code} · ${item.region}`}
                 </p>
-                <h2><Link href={`/centers/${encodeURIComponent(item.code)}`} onClick={confirmSearch}>{item.name}</Link></h2>
+                <h2><Link href={`/centers/${encodeURIComponent(item.code)}`}
+                  onClick={() => confirmSearch({ center: item.code })}>{item.name}</Link></h2>
                 <p className="center-directory-address">{item.address || '센터 주소가 등록되지 않았습니다.'}</p>
                 <p className="center-directory-stats">
                   <span>근무조 <b>{item.shiftCount}</b></span>
@@ -70,10 +71,11 @@ export default function CenterDirectory({ items, children }: { items: CenterDire
                 </p>
               </div>
               <div className="center-directory-actions">
-                <Link href={`/stops?center=${encodeURIComponent(item.code)}`} onClick={confirmSearch}>정류장 조회</Link>
+                <Link href={`/stops?center=${encodeURIComponent(item.code)}`}
+                  onClick={() => confirmSearch({ center: item.code })}>정류장 조회</Link>
                 <a
                   href={getCenterHomepage(item.code)}
-                  onClick={confirmSearch}
+                  onClick={() => confirmSearch()}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${item.name} 센터 공식 홈페이지 (새 탭)`}

@@ -14,3 +14,9 @@ export function routeViewport(stops, focused, boardingOnly) {
 export function kakaoAvailable(maps) {
   return ['Map', 'LatLng', 'LatLngBounds', 'CustomOverlay'].every((name) => typeof maps?.[name] === 'function');
 }
+
+// The editor switches between road and aerial map types. The loader can
+// complete even if only part of the SDK was installed on window.kakao.
+export function kakaoPreviewAvailable(maps) {
+  return kakaoAvailable(maps) && maps.MapTypeId?.ROADMAP != null && maps.MapTypeId?.HYBRID != null;
+}

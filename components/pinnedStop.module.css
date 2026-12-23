@@ -1,0 +1,57 @@
+button.pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--primary-dark);
+  background: var(--card);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:global(.route-timetable-list) button.pin { margin: 6px 6px 0 0; }
+button.pin[aria-pressed=true], .actions button.open {
+  background: var(--primary-dark);
+  color: white;
+  border-color: var(--primary-dark);
+}
+button.pin svg, .heading svg { width: 16px; height: 16px; }
+.card {
+  display: flex;
+  align-items: center;
+  gap: 16px 28px;
+  padding: 14px 20px 18px;
+  background: var(--card);
+  border: 1px solid #b9e1d3;
+  border-radius: 18px;
+  color: var(--ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.details { flex: 1; min-width: 0; }
+.heading, .time, .actions, .heading h2 { display: flex; align-items: center; gap: 8px; }
+.heading { justify-content: space-between; }
+.heading h2 { color: var(--primary-dark); font-size: 15px; font-weight: 750; gap: 4px; }
+.heading button { color: var(--muted); font-size: 13px; min-height: 36px; cursor: pointer; }
+.details h3 { margin: 4px 0; font-size: 17px; line-height: 1.4; font-weight: 750; }
+.details p { color: var(--muted); line-height: 1.5; }
+.time { flex-wrap: wrap; }
+.time strong { font-size: 26px; font-weight: 760; font-variant-numeric: tabular-nums; }
+.clock { min-width: min(265px, 100%); }
+.actions button { justify-content: center; min-height: 44px; }
+.actions button.open { border-radius: 10px; padding: 6px 14px; font-weight: 700; cursor: pointer; }
+.message { color: var(--muted); flex: 1; }
+@media (max-width: 840px) {
+  .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px 16px 16px; }
+  .actions button { flex: 1; }
+  .time { justify-content: space-between; }
+}

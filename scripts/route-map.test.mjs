@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { hasBoardingView, kakaoAvailable, routeViewport } from '../components/routeMapView.mjs';
+import { hasBoardingView, kakaoAvailable, kakaoPreviewAvailable, routeViewport } from '../components/routeMapView.mjs';
 import { getStopCoordinates } from '../utils/dataSummary.ts';
 
 const route = [
@@ -13,6 +13,9 @@ const route = [
 test('Kakao needs a complete SDK, not just a loader or partial namespace', () => {
   const sdk = { Map: class {}, LatLng: class {}, LatLngBounds: class {}, CustomOverlay: class {} };
   assert.equal(kakaoAvailable(sdk), true);
+  assert.equal(kakaoPreviewAvailable(undefined), false);
+  assert.equal(kakaoPreviewAvailable(sdk), false);
+  assert.equal(kakaoPreviewAvailable({ ...sdk, MapTypeId: {ROADMAP: 1, HYBRID: 3} }), true);
   assert.equal(kakaoAvailable(undefined), false);
   assert.equal(kakaoAvailable({ load() {} }), false);
   assert.equal(kakaoAvailable({ ...sdk, Map: null }), false);

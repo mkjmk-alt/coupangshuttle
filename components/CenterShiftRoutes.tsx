@@ -27,21 +27,26 @@ function StopName({ name }: { name: string }) {
 
 function RouteTimetable({ code, shift, timetable, single, open, onToggle, confirmSearch }: {
   code: string; shift: string; timetable: Timetable; single: boolean; open: boolean; onToggle: () => void;
-  confirmSearch: () => void;
+  confirmSearch: ReturnType<typeof useSearchOutcome>;
 }) {
   const { route, notice, hasMap, stops, sourceDeparture } = timetable;
   const panelId = useId();
-  const { traffic, track } = useSiteInsights();
+  const { traffic, track, search } = useSiteInsights();
+  const target = { center: code, shift, route };
   const returnTrip = /퇴근\s*(?:편도|만\s*운행|노선|-센터환승)/.test(`${shift} · ${route}`);
   const title = `${route}${route.endsWith('노선') ? '' : ' 노선'} 시간표`;
 
   return (
-    <section className="center-timetable" aria-label={title} onClickCapture={confirmSearch}>
+    <section className="center-timetable" aria-label={title}>
       <div className="center-timetable-title">
         <h2>
           {single ? title : (
             <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => {
-              if (!open && stops.length) void track('routeRank', JSON.stringify([code, shift, route]));
+              if (!open && stops.length) {
+                confirmSearch(target);
+                void track('routeRank', JSON.stringify([code, shift, route]));
+                search({ kind: 'open', target });
+              }
               onToggle();
             }}>
               {title} <ShuttleIcon name="down" />
@@ -53,7 +58,7 @@ function RouteTimetable({ code, shift, timetable, single, open, onToggle, confir
       <div className="center-timetable-meta">
         <span>{returnTrip ? '퇴근 셔틀' : '운행 순서'} · 정류장 {stops.length}곳</span>
         <Link className="center-route-link" href={getCenterRouteUrl(code, shift, route)}
-          onClick={() => traffic('stops')}
+          onClick={() => { confirmSearch(target); traffic('stops'); }}
           prefetch={false} aria-label={`${shift} ${route} 정류장 상세 보기`}>정류장 상세 보기</Link>
       </div>
       <div id={panelId} hidden={!open}>
@@ -90,7 +95,7 @@ function RouteTimetable({ code, shift, timetable, single, open, onToggle, confir
             ) : <p>등록된 정류장이 없습니다.</p>}
             {hasMap && (
               <Link className="center-map-link" prefetch={false}
-                onClick={() => traffic('map')}
+                onClick={() => { confirmSearch(target); traffic('map'); }}
                 href={`/?${new URLSearchParams({ center: code, shift, route })}#route-results`}>
                 <ShuttleIcon name="map" />
                 {returnTrip || notice ? '지도에서 정류장 보기' : '지도에서 탑승 위치 보기'}
@@ -157,7 +162,10 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
       )) : <p>{filter ? '일치하는 노선이 없습니다.' : '이 근무조에는 등록된 노선이 없습니다.'}</p>}
       <div className="center-detail-actions">
         <Link href={getCenterRouteUrl(code, selected.shift, activeRoute ?? 'all')} prefetch={false}
-          onClick={() => { confirmSearch(); traffic('stops'); }}>
+          onClick={() => {
+            confirmSearch(activeRoute ? { center: code, shift: selected.shift, route: activeRoute } : undefined);
+            traffic('stops');
+          }}>
           {activeRoute ?? `${selected.shift} 전체`} 정류장 조회
         </Link>
       </div>

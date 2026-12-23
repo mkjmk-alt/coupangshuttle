@@ -140,3 +140,11 @@
   .save { padding: 10px 12px; gap: 6px; }
   .fields input,.panel select { scroll-margin-block: 100px 218px; }
 }
+.channels { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.channels article { display:grid; gap:12px; align-content:start; padding:16px; background:var(--paper); border-radius:14px; }
+.channels h3 { font-size:16px; font-weight:720; }
+.channels dl { border-block:1px solid var(--line); padding-block:9px; }
+.channels dl > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; font-size:14px; padding-block:3px; }
+.channels dd { font-weight:650; }
+.channels code { user-select:all; font-size:13px; color:#44615c; overflow-wrap:anywhere; }
+@media (max-width:900px) { .channels { grid-template-columns:minmax(0,1fr); } }

@@ -1,5 +1,6 @@
 'use client';
 
+import { kakaoPreviewAvailable } from './routeMapView.mjs';
 import { SITE_URL } from '@/utils/siteUrl';
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -66,6 +67,12 @@ export default function MapPreview({
     appkey: appKey,
     libraries: ['services'],
   });
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    if (!appKey || !loading || loadError) return;
+    const timer = window.setTimeout(() => setTimedOut(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [appKey, loading, loadError]);
   const [map, setMap] = useState<KakaoMapInstance | null>(null);
   const [mapCenter, setMapCenter] = useState(DEFAULT_CENTER);
   const [mapLevel, setMapLevel] = useState(13);
@@ -252,7 +259,7 @@ export default function MapPreview({
     );
   }
 
-  if (loadError) {
+  if (loadError || (loading ? timedOut : !kakaoPreviewAvailable(window.kakao?.maps))) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center rounded-[2.5rem] bg-rose-50 p-8 text-center">
         <div className="mb-4 text-4xl">🚫</div>

@@ -15,6 +15,7 @@ import {
 } from '@/utils/insightsTraffic';
 import { formatCenterName, matchesCenterSearch } from '@/utils/centerDisplay';
 import type { ShuttleData } from './types';
+import CampaignReport from './CampaignReport';
 import styles from './insights.module.css';
 
 const number = (n: number) => n.toLocaleString('ko-KR');
@@ -155,6 +156,8 @@ export function TrafficPanel({ report }: { report: Report }) {
   const labels = ['탭 방문', '센터 상세', '지도·정류장 이동', '노선 조회', '제휴 클릭'];
   const sources = { all: '모든 유입 경로', ...trafficSources };
   return (
+    <>
+    <CampaignReport report={report} download={downloadCsv} />
     <section className={styles.card}>
       <div className={styles.between}>
         <h2>유입 경로별 방문과 행동</h2>
@@ -213,6 +216,7 @@ export function TrafficPanel({ report }: { report: Report }) {
           rows={Array.from(days, ([day, daily]) => [day, daily[source]])} />
       </details>
     </section>
+    </>
   );
 }
 
