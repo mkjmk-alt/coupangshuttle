@@ -194,18 +194,86 @@
 
 /* Authenticated workspace */
 .mint-editor { width: var(--wrap); }
-.mint-editor > header {
+.editor-toolbar {
+  padding: 20px 24px;
   background: linear-gradient(110deg, #ddf8ed, #ecfbf6);
-  border: 0;
   border-radius: 22px;
+}
+.editor-heading { display: flex; align-items: center; gap: 12px; }
+.editor-heading .guide-art, .editor-login .guide-art { width: 74px; flex: none; }
+.editor-login .guide-art { width: 96px; margin: auto; }
+.editor-heading h1 { font-size: clamp(21px, 2.35vw, 28px); font-weight: 780; line-height: 1.35; }
+.editor-heading p, #editor-csv-help { color: #405f58; font-size: 13px; letter-spacing: -.02em; }
+.editor-heading p { display: flex; align-items: center; flex-wrap: wrap; margin-top: 4px; gap: 3px 10px; }
+.editor-heading p span { color: var(--primary-dark); font-weight: 700; }
+.editor-logout { margin-left: auto; flex: none; color: #973728; background: #fff8f6; border: 1px solid #efd8d3; font-size: 13px; }
+.editor-logout:hover { background: #ffece6; }
+.editor-menu { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.editor-toolbar button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 9px 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+}
+.editor-menu button { color: var(--ink); background: var(--card); border: 1px solid #cde3d9; font-size: 14px; }
+.editor-menu button:hover { color: var(--primary-dark); border-color: var(--mint); }
+.editor-menu .editor-analytics, .editor-menu .editor-save {
+  color: white; background: var(--primary-dark); border-color: var(--primary-dark);
+}
+.editor-menu :is(.editor-analytics,.editor-save):hover { color: white; background: #004d40; }
+.mint-editor :is(button,select):disabled {
+  opacity: 1;
+  color: #465f60;
+  -webkit-text-fill-color: currentColor;
+  background: #edf2f1;
+  border-color: #cfddda;
   box-shadow: none;
 }
-.mint-editor > header .guide-art, .editor-login .guide-art { width: 96px; flex: none; margin: auto; }
-.mint-editor > header h1 { font-size: clamp(21px, 2.35vw, 30px); line-height: 1.35; }
-.mint-editor > header :is(p,span,button) { font-size: 13px; letter-spacing: -.02em; }
-.mint-editor > header button { min-height: 44px; padding-inline: 14px; }
-.mint-editor > header button:first-child { background: white; }
-.mint-editor > header > div:last-child { flex-wrap: wrap; gap: 8px; }
+#editor-csv-help { margin-top: 9px; }
+.route-check-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.route-check-filters button, .route-check-limits label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 6px;
+  color: white;
+  background: #28474d;
+  border: 1px solid #517071;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.route-check-filters button[aria-pressed=true] { background: var(--mint-soft); color: var(--primary-dark); }
+.route-check-filters button:hover { border-color: #a1e4cf; }
+.route-check-limits { display: flex; flex-wrap: wrap; gap: 8px; }
+.route-check-limits label { padding-inline: 10px; font-size: 13px; }
+.route-check-limits input { width: 4em; min-width: 0; font-size: 16px; text-align: center; border-bottom: 1px solid #a1c0bd; }
+.route-check-filters button:focus-visible, .route-check-limits input:focus-visible { outline-color: #a1e4cf; }
+@media (max-width: 999px) {
+  .editor-menu { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 579px) {
+  .editor-toolbar { padding: 16px; }
+  .editor-menu, .route-check-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .editor-heading .guide-art { width: 56px; }
+  .editor-menu button { padding-inline: 4px; gap: 5px; }
+  .editor-menu .shuttle-icon { width: 17px; height: 17px; flex: none; }
+}
+@media (max-width: 385px) {
+  .editor-heading .guide-art { display: none; }
+  .editor-heading { gap: 6px; }
+  .editor-menu button { font-size: 13px; }
+}
 .mint-editor > section, .editor-login form { border-radius: 20px; }
 .mint-editor #issues-title { font-size: 21px; }
 .mint-editor #issues-list > ul > li > button { padding-block: 16px; }
@@ -230,15 +298,12 @@
 .issue-stats small { font-size: 14px; margin-left: 5px; font-weight: 550; color: var(--muted); }
 .issue-stats button:is(:hover,[aria-pressed="true"]) { border-color: var(--primary); color: var(--primary-dark); background: var(--blue-soft); }
 @media (max-width: 950px) {
-  .mint-editor > header { flex-direction: column; align-items: flex-start; gap: 16px; padding: 16px; }
-  .mint-editor > header .guide-art { width: 74px; }
   .issue-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .issue-stats button { padding: 12px; font-size: 14px; }
 }
 @media (max-width: 430px) {
   .issue-stats button svg { display: none; }
   .issue-stats button span { grid-column: 1/-1; }
-  .mint-editor > header button { padding-inline: 10px; }
 }
 
 .guide-actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 18px; }

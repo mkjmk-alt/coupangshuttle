@@ -33,4 +33,13 @@ for (const href of ['/guide', '/faq', '/centers', '/updates', '/operations', '/p
 }
 assert.match(contact, /도움말·정책/);
 
+const editor = read('app/editor/page.tsx');
+const mint = read('app/mint.css');
+// A positional selector previously painted the white analytics text on white.
+assert.doesNotMatch(mint, /(?:\.mint-editor|\.editor-menu)[^{]*button:first-child/);
+assert.match(editor, /className="editor-analytics"[\s\S]*?setShowInsights\('analytics'\)[\s\S]*?방문 분석/);
+assert.match(mint, /\.editor-menu \.editor-analytics[^{]*\{[^}]*color: white;[^}]*background: var\(--primary-dark\)/);
+assert.match(editor, /disabled=\{!selectedRoute\}\s+aria-describedby=\{selectedRoute \? undefined : 'editor-csv-help'\}/);
+assert.match(editor, /aria-pressed=\{errorFilter === type\}/);
+
 console.log('Mobile navigation checks passed.');

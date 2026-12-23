@@ -1,4 +1,7 @@
 const icons = {
+  analytics: 'M4 3v17h17M9 15v-4m5 4V5m5 10V8',
+  revenue: 'M3 5h18v14H3zM3 9h18M7 15h4',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   map: 'M2 5l6-2 8 2 6-2v16l-6 2-8-2-6 2V5 M8 3v16 M16 5v16',
   pin: 'M20 10c0 5.4-8 12-8 12S4 15.4 4 10a8 8 0 1 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   center: 'M3 21V8l9-5 9 5v13H3M7 21V11h10v10M7 14h10M7 17h10',

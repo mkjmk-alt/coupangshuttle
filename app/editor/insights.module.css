@@ -23,7 +23,7 @@
 .panel :is(input,select,button,a,[tabindex]):focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .panel button, .panel input, .panel select { scroll-margin-block: 94px 180px; }
 .panel button:not(:disabled):hover { border-color: var(--mint); }
-.panel button:disabled { color: #617976; background: #ebf2ef; cursor: not-allowed; }
+.panel button:disabled { color: #486562; background: #ebf2ef; cursor: not-allowed; }
 .panel .primary:not(:disabled), .panel .actions button[aria-pressed=true] { background: var(--primary); color: white; border-color: var(--primary); }
 .panel .primary { padding-inline: 22px; }
 .panel .primary:not(:disabled):hover { background: var(--primary-dark); }

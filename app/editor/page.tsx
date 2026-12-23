@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { findNewTimingIssue, getSpeedInfo, getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, withStopMapLinks } from '@/utils/dataSummary';
+import ShuttleIcon from '@/components/ShuttleIcon';
 import StopIssuePanel from './StopIssuePanel';
 import type { IssueRoute } from './stopIssues';
 import type { ShuttleData, Stop, StopTarget } from './types';
@@ -88,6 +89,13 @@ interface ApiResponse {
   metadata?: ShuttleMetadata;
   changeLogEntry?: ChangeLogEntry;
 }
+
+const routeChecks = [
+  { type: 'ALL', label: '전체' },
+  { type: 'SPEED', label: '속도' },
+  { type: 'TIME', label: '시각' },
+  { type: 'DISTANCE', label: '거리' },
+] as const;
 
 interface RouteError {
   fc: string;
@@ -581,7 +589,7 @@ function EditorContent() {
   const [metadata, setMetadata] = useState<ShuttleMetadata>({});
   const [changeLogEntries, setChangeLogEntries] = useState<ChangeLogEntry[]>([]);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [errorFilter, setErrorFilter] = useState<'ALL' | 'SPEED' | 'TIME' | 'DISTANCE'>('ALL');
+  const [errorFilter, setErrorFilter] = useState<(typeof routeChecks)[number]['type']>('ALL');
   const [skippedErrorKeys, setSkippedErrorKeys] = useState<Set<string>>(new Set());
   const [skippedErrorRecords, setSkippedErrorRecords] = useState<SkippedErrorRecord[]>([]);
   const [skipStorageStatus, setSkipStorageStatus] = useState<SkipStorageStatus>('idle');
@@ -1484,66 +1492,43 @@ function EditorContent() {
 
   return (
     <div className="mint-editor mx-auto py-6 space-y-6">
-      {/* Header */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
-        <div className="flex items-center gap-3">
+      <header className="editor-toolbar">
+        <div className="editor-heading">
           <div className="guide-art art-guide" aria-hidden="true" />
           <div>
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">셔틀 데이터 관리</h1>
-            <div className="flex items-center gap-2 mt-0.5">
-                <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">저장 대기 {patches.length}개 노선</p>
-                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-500 text-[9px] font-black rounded-full uppercase tracking-tighter">로그인됨</span>
-            </div>
+            <h1>셔틀 데이터 관리</h1>
+            <p>저장 대기 {patches.length}개 노선 <span>로그인됨</span></p>
           </div>
+          <button type="button" className="editor-logout" disabled={saving}
+            onClick={() => { if (!unsaved || confirm('저장하지 않은 내용을 버리고 로그아웃할까요?')) handleLogout(); }}>
+            로그아웃
+          </button>
         </div>
-        <div className="flex flex-wrap gap-3">
-            <button
-                onClick={() => { setShowInsights('analytics'); window.scrollTo(0, 0); }}
-                className="px-5 py-2.5 bg-emerald-700 text-white font-bold rounded-xl"
-            >
-                방문 분석
-            </button>
-            <button
-                onClick={() => { setShowInsights('ads'); window.scrollTo(0, 0); }}
-                className="px-5 py-2.5 bg-emerald-50 text-emerald-700 font-bold rounded-xl"
-            >
-                광고·수익 관리
-            </button>
-            <button
-                onClick={() => setIsGuideOpen(true)}
-                className="px-5 py-2.5 bg-indigo-50 text-indigo-600 font-black text-[11px] rounded-xl hover:bg-indigo-100 transition-all uppercase font-sans flex items-center gap-1.5"
-            >
-                작업 가이드
-            </button>
-            <button 
-                onClick={handleExportExcel}
-                disabled={!selectedRoute}
-                className="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-600 font-black text-[11px] rounded-xl hover:bg-emerald-100 transition-all uppercase tracking-wider disabled:opacity-30"
-            >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                CSV 내려받기
-            </button>
-            <button 
-                onClick={() => { if (!unsaved || confirm('저장하지 않은 내용을 버리고 지도로 이동할까요?')) router.push('/'); }}
-                className="px-5 py-2.5 bg-slate-50 text-slate-500 font-black text-[11px] rounded-xl hover:bg-slate-100 transition-all uppercase font-sans"
-            >
-                지도 보기
-            </button>
-            <button 
-                onClick={handleSave}
-                disabled={saving}
-                className={`flex items-center gap-2 px-6 py-2.5 text-white rounded-xl text-[11px] font-black transition-all shadow-lg uppercase tracking-widest ${saving ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 hover:bg-slate-900 shadow-indigo-100'}`}
-            >
-                {saving ? '저장 요청 중…' : '변경 사항 저장'}
-            </button>
-            <button
-                onClick={() => { if (!unsaved || confirm('저장하지 않은 내용을 버리고 로그아웃할까요?')) handleLogout(); }}
-                disabled={saving}
-                className="px-4 py-2.5 bg-red-50 text-red-500 font-black text-[11px] rounded-xl hover:bg-red-100 transition-all uppercase disabled:opacity-30"
-            >
-                로그아웃
-            </button>
+        <div className="editor-menu" role="group" aria-label="관리자 메뉴">
+          <button type="button" className="editor-analytics"
+            onClick={() => { setShowInsights('analytics'); window.scrollTo(0, 0); }}>
+            <ShuttleIcon name="analytics" />방문 분석
+          </button>
+          <button type="button" onClick={() => { setShowInsights('ads'); window.scrollTo(0, 0); }}>
+            <ShuttleIcon name="revenue" />광고·수익 관리
+          </button>
+          <button type="button" onClick={() => setIsGuideOpen(true)}>
+            <ShuttleIcon name="book" />작업 가이드
+          </button>
+          <button type="button" onClick={() => {
+            if (!unsaved || confirm('저장하지 않은 내용을 버리고 지도로 이동할까요?')) router.push('/');
+          }}>
+            <ShuttleIcon name="map" />지도 보기
+          </button>
+          <button type="button" onClick={handleExportExcel} disabled={!selectedRoute}
+            aria-describedby={selectedRoute ? undefined : 'editor-csv-help'}>
+            <ShuttleIcon name="download" />CSV 내려받기
+          </button>
+          <button type="button" className="editor-save" onClick={handleSave} disabled={saving}>
+            <ShuttleIcon name="check" />{saving ? '저장 요청 중…' : '변경 사항 저장'}
+          </button>
         </div>
+        {!selectedRoute && <p id="editor-csv-help">노선을 선택하면 CSV를 내려받을 수 있습니다.</p>}
       </header>
 
       {message && (
@@ -1570,62 +1555,41 @@ function EditorContent() {
 
       {/* Global Error Dashboard Panel */}
       {data && (
-          <section className="bg-slate-900 p-8 rounded-[2.5rem] text-white shadow-2xl shadow-indigo-100/20 animate-in zoom-in duration-500 overflow-hidden relative">
+          <section className="bg-slate-900 p-4 sm:p-8 rounded-[2.5rem] text-white shadow-2xl shadow-indigo-100/20 animate-in zoom-in duration-500 overflow-hidden relative">
               <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-[100px] -mr-48 -mt-48"></div>
               
               <div className="relative z-10 space-y-6">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                      <div className="space-y-1">
-                          <h3 className="text-sm font-black text-indigo-400 uppercase tracking-[0.2em] flex items-center gap-3">
-                            <span className="w-2.5 h-2.5 bg-indigo-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(99,102,241,0.8)]"></span>
-                            Global Shuttle Health Monitor
-                          </h3>
-                          <p className="text-slate-400 text-[11px] font-bold font-sans uppercase tracking-tight">전국 물류센터 노선 데이터의 무결성을 실시간으로 감시 중입니다.</p>
+                  <div className="space-y-3">
+                      <h3 className="text-lg font-bold text-white">노선 운행 정보 점검</h3>
+                      <div role="group" aria-label="노선 점검 필터" className="route-check-filters">
+                        {routeChecks.map(({ type, label }) => (
+                          <button key={type} type="button" aria-pressed={errorFilter === type}
+                            onClick={() => setErrorFilter(type)}>
+                            {label} <span>{type === 'ALL' ? activeRouteErrors.length :
+                              activeRouteErrors.filter(e => e.type === type).length}건</span>
+                          </button>
+                        ))}
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-4">
-                          <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10">
-                              <button
-                                  onClick={() => setErrorFilter('ALL')}
-                                  className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${errorFilter === 'ALL' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
-                              >ALL ({activeRouteErrors.length})</button>
-                              <button
-                                  onClick={() => setErrorFilter('SPEED')}
-                                  className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${errorFilter === 'SPEED' ? 'bg-red-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
-                              >SPEED ({activeRouteErrors.filter(e => e.type === 'SPEED').length})</button>
-                              <button
-                                  onClick={() => setErrorFilter('TIME')}
-                                  className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${errorFilter === 'TIME' ? 'bg-amber-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
-                              >TIME ({activeRouteErrors.filter(e => e.type === 'TIME').length})</button>
-                              <button
-                                  onClick={() => setErrorFilter('DISTANCE')}
-                                  className={`px-4 py-2 rounded-xl text-[10px] font-black transition-all ${errorFilter === 'DISTANCE' ? 'bg-purple-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
-                              >DIST ({activeRouteErrors.filter(e => e.type === 'DISTANCE').length})</button>
+                      <div className="flex flex-wrap items-center gap-3">
+                          <div className="route-check-limits">
+                            <label>속도
+                              <input type="number" value={speedThreshold} onChange={e => setSpeedThreshold(Number(e.target.value))} />
+                              km/h
+                            </label>
+                            <label>거리
+                              <input type="number" value={distThreshold} onChange={e => setDistThreshold(Number(e.target.value))} />
+                              m
+                            </label>
                           </div>
-                          <div className="flex items-center gap-3">
-                              <div className="flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
-                                  <span className="text-[9px] font-black text-red-400 uppercase">⚡</span>
-                                  <input type="number" value={speedThreshold} onChange={(e) => setSpeedThreshold(Number(e.target.value))} className="w-14 bg-transparent text-white text-[11px] font-black text-center border-none focus:ring-0 focus:outline-none" />
-                                  <span className="text-[9px] text-slate-500 font-bold">km/h</span>
-                              </div>
-                              <div className="flex items-center gap-2 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
-                                  <span className="text-[9px] font-black text-purple-400 uppercase">📏</span>
-                                  <input type="number" value={distThreshold} onChange={(e) => setDistThreshold(Number(e.target.value))} className="w-14 bg-transparent text-white text-[11px] font-black text-center border-none focus:ring-0 focus:outline-none" />
-                                  <span className="text-[9px] text-slate-500 font-bold">m</span>
-                              </div>
-                          </div>
-                          <div className={`px-5 py-2 rounded-2xl border flex items-center gap-3 ${visibleRouteErrors.length > 0 ? 'bg-red-500/10 border-red-500/30' : 'bg-emerald-500/10 border-emerald-500/20'}`}>
-                              <span className="text-lg">{visibleRouteErrors.length > 0 ? '🚨' : '✨'}</span>
-                              <span className={`text-xs font-black uppercase tracking-widest ${visibleRouteErrors.length > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-                                  {visibleRouteErrors.length} {errorFilter} Found
-                              </span>
-                          </div>
+                          <span className="text-sm font-bold text-white" role="status">
+                            점검 대상 {visibleRouteErrors.length}건
+                          </span>
                           {skipStorageStatus === 'loading' && (
-                              <span className="px-3 py-2 text-[10px] font-black text-slate-400">D1 동기화 중...</span>
+                              <span className="px-3 py-2 text-xs font-black text-slate-200">D1 동기화 중...</span>
                           )}
                           {skipStorageStatus === 'error' && (
                               <span
-                                  className="max-w-56 truncate rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[10px] font-black text-rose-300"
+                                  className="max-w-56 truncate rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-black text-rose-300"
                                   title={skipStorageMessage}
                               >
                                   D1 연결 확인 필요
@@ -1635,7 +1599,7 @@ function EditorContent() {
                               <button
                                   type="button"
                                   onClick={() => setIsSkipManagerOpen(true)}
-                                  className="px-4 py-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-[10px] font-black text-emerald-300 hover:bg-emerald-500/20 transition-all"
+                                  className="px-4 py-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-xs font-black text-emerald-300 hover:bg-emerald-500/20 transition-all"
                               >
                                   스킵 관리 {skippedErrorRecords.length}개
                               </button>
@@ -1647,15 +1611,15 @@ function EditorContent() {
                   <div className="flex gap-4 overflow-x-auto pb-4 custom-scrollbar">
                       {visibleRouteErrors.length === 0 ? (
                           <div className="flex-1 py-10 text-center bg-white/5 rounded-[2rem] border border-dashed border-white/10">
-                              <p className="text-slate-500 font-black text-[11px] uppercase tracking-widest">No errors in this category</p>
+                              <p className="text-slate-200 font-black text-[11px] uppercase tracking-widest">이 유형에는 점검할 항목이 없습니다.</p>
                               {currentSkippedErrorCount > 0 && (
-                                  <p className="mt-2 text-emerald-400/70 text-[10px] font-bold">정상으로 스킵한 항목 {currentSkippedErrorCount}개</p>
+                                  <p className="mt-2 text-emerald-200 text-xs font-bold">정상으로 스킵한 항목 {currentSkippedErrorCount}개</p>
                               )}
                           </div>
                       ) : visibleRouteErrors.map(err => (
                           <article
                               key={routeErrorKey(err)}
-                              className={`flex-shrink-0 group w-[280px] border rounded-3xl transition-all text-left relative overflow-hidden ${err.type === 'TIME' ? 'bg-amber-500/5 border-amber-500/10 hover:border-amber-500/50' : err.type === 'DISTANCE' ? 'bg-purple-500/5 border-purple-500/10 hover:border-purple-500/50' : 'bg-red-500/5 border-red-500/10 hover:border-red-500/50'}`}
+                              className={`flex-shrink-0 group w-[280px] max-w-full border rounded-3xl transition-all text-left relative overflow-hidden ${err.type === 'TIME' ? 'bg-amber-500/5 border-amber-500/10 hover:border-amber-500/50' : err.type === 'DISTANCE' ? 'bg-purple-500/5 border-purple-500/10 hover:border-purple-500/50' : 'bg-red-500/5 border-red-500/10 hover:border-red-500/50'}`}
                           >
                               <button
                                   type="button"
@@ -1667,17 +1631,17 @@ function EditorContent() {
                                   </div>
                                   <div className="space-y-1">
                                       <div className="flex items-center gap-2">
-                                          <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-tighter ${err.type === 'TIME' ? 'bg-amber-500/20 text-amber-400' : err.type === 'DISTANCE' ? 'bg-purple-500/20 text-purple-300' : 'bg-red-500/20 text-red-400'}`}>
+                                          <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-tighter ${err.type === 'TIME' ? 'bg-amber-500/20 text-amber-200' : err.type === 'DISTANCE' ? 'bg-purple-500/20 text-purple-100' : 'bg-red-500/20 text-red-200'}`}>
                                               {err.fcName}
                                           </span>
-                                          <span className="text-[9px] font-bold text-slate-500 uppercase tracking-tighter">{err.shift}</span>
+                                          <span className="text-[9px] font-bold text-slate-200 uppercase tracking-tighter">{err.shift}</span>
                                       </div>
                                       <h4 className="text-[12px] font-bold text-white truncate group-hover:text-indigo-300 transition-colors">{err.route}</h4>
                                   </div>
 
                                   <div className="flex items-center justify-between pt-2 border-t border-white/5">
                                       <div className="flex flex-col min-w-0">
-                                          <span className={`text-[9px] font-black uppercase tracking-widest truncate ${err.type === 'TIME' ? 'text-amber-400' : err.type === 'DISTANCE' ? 'text-purple-300' : 'text-red-400'}`}>#{err.idx+1} {err.stopName}</span>
+                                          <span className={`text-[9px] font-black uppercase tracking-widest truncate ${err.type === 'TIME' ? 'text-amber-200' : err.type === 'DISTANCE' ? 'text-purple-100' : 'text-red-200'}`}>#{err.idx+1} {err.stopName}</span>
                                           <span className="text-[11px] font-black text-white">
                                               {err.timeDiff < 0 ? `시각 역순 · ${-err.timeDiff}분 빠름` : err.type === 'TIME' ? '구간 시각 확인' : err.type === 'DISTANCE' ? `${(err.dist * 1000).toFixed(0)}m` : `${err.speed.toFixed(1)}km/h`}
                                           </span>
@@ -1690,7 +1654,7 @@ function EditorContent() {
                               <button
                                   type="button"
                                   onClick={() => handleSkipRouteError(err)}
-                                  className="w-full border-t border-white/10 px-4 py-2.5 text-[10px] font-black text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200 transition-all"
+                                  className="w-full border-t border-white/10 px-4 py-2.5 text-xs font-black text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200 transition-all"
                               >
                                   ✓ 정상으로 판단 · 스킵
                               </button>
@@ -1900,20 +1864,20 @@ function EditorContent() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                        <label className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">Center</label>
+                        <label htmlFor="editor-center" className="text-sm font-bold text-indigo-700">물류센터</label>
                         {selectedFC && (
                             <a 
                                 href={`https://coufc.coupang.com/${selectedFC.toLowerCase()}/shuttle`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-[9px] font-black text-slate-400 hover:text-indigo-600 flex items-center gap-1 transition-colors uppercase"
+                                className="inline-flex items-center gap-1 min-h-11 text-sm font-bold text-indigo-700 hover:underline"
                             >
                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
-                                Official Site
+                                공식 사이트
                             </a>
                         )}
                     </div>
-                    <select 
+                    <select id="editor-center"
                         className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 text-sm"
                         value={selectedFC}
                         onChange={(e) => {
@@ -1931,9 +1895,9 @@ function EditorContent() {
                 </div>
 
                 <div className="space-y-2">
-                    <label className="text-[10px] font-black text-indigo-500 uppercase tracking-widest ml-1">Shift</label>
-                    <select 
-                        className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-50"
+                    <label htmlFor="editor-shift" className="text-sm font-bold text-indigo-700">근무조</label>
+                    <select id="editor-shift"
+                        className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 text-sm disabled:text-slate-600 disabled:opacity-100"
                         value={selectedShift}
                         disabled={!selectedFC}
                         onChange={(e) => {
@@ -1951,19 +1915,19 @@ function EditorContent() {
 
                 <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
-                        <label className="text-[10px] font-black text-indigo-500 uppercase tracking-widest">Route</label>
+                        <label htmlFor="editor-route" className="text-sm font-bold text-indigo-700">노선</label>
                         {selectedRoute && currentStops.some(s => s['Image URL']) && (
                             <button 
                                 onClick={() => setSelectedImage('GALLERY')}
-                                className="text-[9px] font-black text-indigo-400 hover:text-indigo-600 flex items-center gap-1 transition-colors uppercase"
+                                className="inline-flex items-center gap-1 min-h-11 text-sm font-bold text-indigo-700 hover:underline"
                             >
                                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                                Route Gallery
+                                노선 사진
                             </button>
                         )}
                     </div>
-                    <select 
-                        className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-50"
+                    <select id="editor-route"
+                        className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl font-bold text-slate-700 focus:ring-2 focus:ring-indigo-500 text-sm disabled:text-slate-600 disabled:opacity-100"
                         value={selectedRoute}
                         disabled={!selectedShift}
                         onChange={(e) => {
