@@ -146,7 +146,7 @@ function TrafficTable({ title, heading, rows, unit }: {
   );
 }
 
-function TrafficPanel({ report }: { report: Report }) {
+export function TrafficPanel({ report }: { report: Report }) {
   const [unit, setUnit] = useState<TrafficUnit>('reached');
   const [source, setSource] = useState<TrafficSource | 'all'>('all');
   const data = trafficReport(report.rows, report.from, report.to);
@@ -373,15 +373,8 @@ function PeriodComparison({ report }: { report: Report }) {
   );
 }
 
-export function Overview({ report, centers }: { report: Report; centers: ShuttleData | null }) {
+export function Overview({ report, centers, children }: { report: Report; centers: ShuttleData | null; children?: ReactNode }) {
   const s = summarize(report.rows, report.income);
-  const [placement, setPlacement] = useState('');
-  const byProduct = placement
-    ? summarize(report.rows.filter((row) => row.key.startsWith(placement + ':')), []).offers
-    : s.offers;
-  const offers = report.settings.offers.filter(
-    (item) => s.offers[item.id] || (report.settings.enabled && item.enabled),
-  );
   return (
     <>
       <div className={styles.between}>
@@ -419,8 +412,23 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
         <DailyChart report={report} />
         <CenterRank counts={s.centers} centers={centers} />
       </div>
-      <TrafficPanel report={report} />
+      {children}
       <PeriodComparison report={report} />
+    </>
+  );
+}
+
+export function AffiliateBreakdown({ report }: { report: Report }) {
+  const s = summarize(report.rows, report.income);
+  const [placement, setPlacement] = useState('');
+  const byProduct = placement
+    ? summarize(report.rows.filter((row) => row.key.startsWith(placement + ':')), []).offers
+    : s.offers;
+  const offers = report.settings.offers.filter(
+    (item) => s.offers[item.id] || (report.settings.enabled && item.enabled),
+  );
+  return (
+    <>
       <section className={styles.card}>
         <div className={styles.between}>
           <h2>출근 가방 성과</h2>
@@ -501,8 +509,7 @@ export function Overview({ report, centers }: { report: Report; centers: Shuttle
           </table>
         </div>
         <p>
-          같은 품목의 링크를 교체해도 이전 집계는 유지됩니다. 비교
-          실행률은 기간 중 비교함에 첫 노선을 담은 횟수 대비 첫 비교 실행 횟수입니다.
+          같은 품목의 링크를 교체해도 이전 집계는 유지됩니다.
         </p>
       </section>
     </>

@@ -35,16 +35,22 @@ export function classifyReferrer(referrer: string, ownOrigin: string): TrafficSo
   }
 }
 
-export type TrafficVisit = { source: TrafficSource; last: number; seen: TrafficAction[]; step: number };
+export const conversions = { save: 'saved', directions: 'directed', share: 'shared' } as const;
+export type Behavior = keyof typeof conversions;
+const behaviors = Object.keys(conversions) as Behavior[];
+export type TrafficVisit = {
+  source: TrafficSource; last: number; seen: TrafficAction[]; step: number; converted: Behavior[];
+};
 
 export function restoreTraffic(serialized: string | null): TrafficVisit | null {
   if (!serialized) return null;
   try {
-    const { source, last, seen, step } = JSON.parse(serialized);
+    const { source, last, seen, step, converted = [] } = JSON.parse(serialized);
     if (!sourceKeys.includes(source) || !Number.isFinite(last)
       || !Array.isArray(seen) || seen.length > actionKeys.length || !seen.every((item) => actionKeys.includes(item))
+      || !Array.isArray(converted) || converted.length > behaviors.length || !converted.every(item => behaviors.includes(item))
       || !Number.isInteger(step) || step < 0 || step > 4) return null;
-    return { source, last, seen, step };
+    return { source, last, seen, step, converted };
   } catch {
     return null;
   }
@@ -57,15 +63,22 @@ export function advanceTraffic(
   previous: TrafficVisit | null,
   now: number,
   source: TrafficSource,
-  action?: TrafficAction,
+  action?: TrafficAction | Behavior,
 ) {
   const keys: string[] = [];
   let visit: TrafficVisit;
   if (!previous || now < previous.last || now - previous.last >= 30 * 60000 || kstDay(now) !== kstDay(previous.last)) {
-    visit = { source, last: now, seen: [], step: 0 };
+    visit = { source, last: now, seen: [], step: 0, converted: [] };
     keys.push(source + ':entry');
   } else {
     visit = { ...previous, last: now };
+  }
+  // A conversion belongs to a tab visit that has already displayed a timetable.
+  // Count later actions too, without counting the same conversion twice.
+  if (action === 'save' || action === 'directions' || action === 'share') {
+    const converted = visit.seen.includes('route') && !visit.converted.includes(action);
+    if (converted) visit.converted = [...visit.converted, action];
+    return { visit, keys, behavior: converted ? conversions[action] : action };
   }
   if (action) {
     const repeat = visit.seen.includes(action);

@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { DepartureClock, DepartureRemaining } from '../shared/DepartureClock';
 import { StopDirections } from '../shared/StopDirections';
-import { BoardingFinder } from '../shared/BoardingFinder';
+import { BoardingFinder } from './BoardingFinder';
 import { DataUpdatePill } from './DataFreshness';
 import ShuttleIcon from './ShuttleIcon';
 import { formatCenterName, getCenterHomepage, getCenterRouteUrl } from '../utils/centerDisplay';
@@ -105,7 +105,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
   // 비교 기능 관련 상태
   const [compareList, setCompareList] = useState<CompareItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
-  const { stats, track } = useSiteInsights();
+  const { stats, track, behavior } = useSiteInsights();
   const comparePending = useRef(false);
   useCenterView(!centerLoading && !centerLoadError ? selectedFC : '');
 
@@ -357,8 +357,11 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
     }
   }, [stats, compareMode, compareList.length, timetable.length, track]);
 
-  useRouteView(timetable.length && !centerLoading && !centerLoadError && (compareMode || selectedRoute)
-    ? JSON.stringify(compareMode ? compareList : [selectedFC, selectedShift, selectedRoute]) : '');
+  const resultKey = timetable.length && !centerLoading && !centerLoadError && (compareMode || selectedRoute)
+    ? JSON.stringify(compareMode ? compareList : [selectedFC, selectedShift, selectedRoute]) : '';
+  useRouteView(resultKey, resultKey && !compareMode && !unavailableLink &&
+    requestedRoute === selectedRoute && (requestedShift === null || requestedShift === selectedShift)
+    ? { center: selectedFC, shift: selectedShift || 'all', route: selectedRoute } : undefined);
   const comparable = timetable.some(stop => parseTime(stop.Time) !== null);
   const notice = getTimetableNotice(timetable);
   const mapStops = useMemo((): ShuttleStop[] => timetable.flatMap((stop) => {
@@ -443,6 +446,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
           return;
         }
         setCompareMode(false);
+        if (selectedRoute) setSelectedRoute(selectedRoute);
         document.getElementById('route-results')?.scrollIntoView({ block: 'start' });
       }}>
         <div className="route-search-fields">
@@ -601,7 +605,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
                             aria-label={`${stop.number}번 ${stop.Name} 지도에서 보기`}
                             onClick={() => focusOnMap(stop.number)} />
                         ) : <p>위치 확인 필요</p>}
-                        <StopDirections stop={stop} />
+                        <StopDirections stop={stop} onDirections={() => behavior('directions')} />
                       </div>
                     </li>
                   ))}

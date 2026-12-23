@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { matchesCenterSearch } from '../utils/centerDisplay';
 import ShuttleIcon from './ShuttleIcon';
+import { useSearchOutcome } from './SiteInsights';
 
 type Choice = { value: string; label: string; code?: string };
 
@@ -30,6 +31,9 @@ export default function RouteSelect({
   const choices = query.trim()
     ? options.filter(option => option.value && matchesCenterSearch([option.label, option.code ?? ''], query))
     : options;
+  const confirmSearch = useSearchOutcome(
+    icon === 'center' ? 'center' : 'route', query, choices.length > 0, open && !!searchLabel && !disabled,
+  );
   const active = highlight ?? Math.max(0, choices.findIndex(option => option.value === value));
   const listId = id + '-list';
   const activeId = choices[active] ? listId + '-' + active : undefined;
@@ -46,6 +50,7 @@ export default function RouteSelect({
   }
 
   function choose(option: Choice) {
+    confirmSearch();
     close();
     if (option.value !== value) onChange(option.value);
   }

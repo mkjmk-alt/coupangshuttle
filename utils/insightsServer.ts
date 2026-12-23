@@ -1,5 +1,8 @@
 import { getRequestContext } from '@cloudflare/next-on-pages';
-import { readTrafficKey } from '@/utils/insightsTraffic';
+import { SITE_HOST } from '@/utils/siteUrl';
+import { isMapStatus, mapSite, mapWarnings } from '@/utils/mapHealth';
+import { conversions, readTrafficKey } from '@/utils/insightsTraffic';
+import { completedSessions, deviceGroup, hourlyKey, minuteWindow, type ActivityMinute, type LiveVisitReport } from '@/utils/visitAnalytics';
 import {
   activeSponsor,
   addDays,
@@ -8,6 +11,7 @@ import {
   periodSummary,
   products,
   readOfferKey,
+  summarize,
   surveyOptions,
   type Income,
   type MetricRow,
@@ -208,6 +212,26 @@ function centerExists(code: string) {
   return Boolean(code && process.env.SHUTTLE_CENTER_CODES?.split(',').includes(code));
 }
 
+// A free-form value (even a plausible route label) must never become a dimension.
+let routeNames: Record<string, Record<string, string[]>> | undefined;
+function publicRoute(key: string) {
+  try {
+    const parts = JSON.parse(key);
+    if (!Array.isArray(parts) || parts.length !== 3 || !parts.every(p => typeof p === 'string' && p)
+      || JSON.stringify(parts) !== key) return false;
+    const [center, shift, name] = parts;
+    if (!centerExists(center)) return false;
+    const catalog = routeNames ??= JSON.parse(process.env.SHUTTLE_ROUTE_NAMES || '{}') as Record<string, Record<string, string[]>>;
+    const shifts = catalog[center];
+    if (!shifts || !Object.hasOwn(catalog, center)) return false;
+    return shift === 'all'
+      ? Object.values(shifts).some(names => names.includes(name))
+      : Object.hasOwn(shifts, shift) && shifts[shift].includes(name);
+  } catch {
+    return false;
+  }
+}
+
 export function parseEvent(body: Record<string, unknown>) {
   const { kind, key = '' } = body;
   if (
@@ -216,6 +240,18 @@ export function parseEvent(body: Record<string, unknown>) {
     Object.keys(body).every((k) => k === 'kind' || k === 'key')
   ) {
     switch (kind) {
+      case 'routeRank':
+        if (publicRoute(key)) return { kind, key };
+        break;
+      case 'mapHealth':
+        if (isMapStatus(key)) return { kind, key };
+        break;
+      case 'search':
+        if (/^(center|route|boarding|stop):(hit|miss)$/.test(key)) return { kind, key };
+        break;
+      case 'behavior':
+        if ([...Object.keys(conversions), ...Object.values(conversions)].includes(key)) return { kind, key };
+        break;
       case 'traffic':
         if (readTrafficKey(key)) return { kind, key };
         break;
@@ -390,15 +426,24 @@ async function database() {
       db.prepare(
         'CREATE TABLE IF NOT EXISTS shuttle_reports (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, value TEXT NOT NULL, updated TEXT NOT NULL)',
       ),
+      db.prepare(
+        'CREATE TABLE IF NOT EXISTS shuttle_pulse (slot INTEGER PRIMARY KEY, minute INTEGER NOT NULL, sessions INTEGER NOT NULL, views INTEGER NOT NULL, routes INTEGER NOT NULL)',
+      ),
     ]);
     initialized = true;
   }
   return db;
 }
 
-export async function countEvent(event: ReturnType<typeof parseEvent>) {
+export async function countEvent(event: ReturnType<typeof parseEvent>, headers: Headers, host: string) {
+  // Tabs open before the new consent notice only participate in the original daily counts.
+  const expanded = headers.get('x-shuttle-stats') === 'usage';
+  if (!expanded && ['behavior', 'search', 'routeRank', 'mapHealth'].includes(event.kind)) {
+    throw new InvalidInput('확장 통계 동의가 필요합니다.');
+  }
   const db = await database();
-  const day = kstDay();
+  const time = Date.now();
+  const day = kstDay(time);
   if (event.kind === 'coupon' || event.kind === 'survey') {
     const { settings } = await readSettings(db);
     if (
@@ -409,12 +454,57 @@ export async function countEvent(event: ReturnType<typeof parseEvent>) {
       throw new InvalidInput('현재 진행 중인 혜택이나 설문이 없습니다.');
     }
   }
-  await db
+  const increment = (kind: string, key: string) => db
     .prepare(
       'INSERT INTO shuttle_daily(day,kind,dimension,count) VALUES(?,?,?,1) ON CONFLICT(day,kind,dimension) DO UPDATE SET count=count+1',
     )
-    .bind(day, event.kind, event.key)
-    .run();
+    .bind(day, kind, key);
+  const dimension = event.kind === 'mapHealth' ? mapSite(host, SITE_HOST) + ':' + event.key : event.key;
+  const writes = [increment(event.kind, dimension)];
+  const view = expanded && event.kind === 'view';
+  const session = view && event.key !== 'page';
+  const traffic = expanded && event.kind === 'traffic' && readTrafficKey(event.key);
+  const route = !!traffic && traffic.action === 'route';
+  if (session) writes.push(increment('entryHour', hourlyKey(time, deviceGroup(headers))));
+  if (route && traffic.first) writes.push(increment('behavior', 'viewed'));
+  if (event.kind === 'behavior') {
+    const original = Object.entries(conversions).find(([, converted]) => converted === event.key);
+    if (original) writes.push(increment('behavior', original[0]));
+  }
+  if (view || route) {
+    // Five rotating counters, never individual event timestamps. Late writes cannot roll a slot back.
+    const minute = Math.floor(time / 60000);
+    writes.push(db.prepare(`INSERT INTO shuttle_pulse(slot, minute, sessions, views, routes) VALUES(?,?,?,?,?)
+      ON CONFLICT(slot) DO UPDATE SET minute=excluded.minute,
+        sessions=excluded.sessions + CASE WHEN minute=excluded.minute THEN sessions ELSE 0 END,
+        views=excluded.views + CASE WHEN minute=excluded.minute THEN views ELSE 0 END,
+        routes=excluded.routes + CASE WHEN minute=excluded.minute THEN routes ELSE 0 END
+      WHERE minute<=excluded.minute`).bind(minute % 5, minute, Number(session), Number(view), Number(route)));
+  }
+  if (writes.length === 1) await writes[0].run();
+  else await db.batch(writes);
+}
+
+export async function getLiveVisits(): Promise<LiveVisitReport> {
+  const db = await database();
+  const asOf = Date.now();
+  const minute = Math.floor(asOf / 60000);
+  const today = kstDay(asOf);
+  const lastWeek = addDays(today, -7);
+  const [pulse, days, maps] = await Promise.all([
+    db.prepare('SELECT minute, sessions, views, routes FROM shuttle_pulse WHERE minute BETWEEN ? AND ?')
+      .bind(minute - 4, minute).all<ActivityMinute>(),
+    db.prepare("SELECT day,kind,dimension AS key,count FROM shuttle_daily WHERE day IN (?,?) AND kind IN ('view','entryHour')")
+      .bind(today, lastWeek).all<MetricRow>(),
+    db.prepare("SELECT day,kind,dimension AS key,count FROM shuttle_daily WHERE day BETWEEN ? AND ? AND kind='mapHealth'")
+      .bind(lastWeek, today).all<MetricRow>(),
+  ]);
+  const summary = (day: string) => {
+    const rows = days.results.filter(row => row.day === day);
+    const { sessions, views, visitors } = summarize(rows, []);
+    return { day, sessions, views, visitors, completedHours: completedSessions(rows, sessions, asOf) };
+  };
+  return { asOf, mapWarnings: mapWarnings(maps.results, today), minutes: minuteWindow(pulse.results, asOf), today: summary(today), lastWeek: summary(lastWeek) };
 }
 
 type DocumentRow = { id: string; revision: number; value: string; updated: string };
@@ -479,23 +569,28 @@ export async function getReport(url: URL): Promise<Report> {
   const from = addDays(to, 1 - days);
   const previousFrom = addDays(from, -days);
   const db = await database();
-  const [config, counts, entries] = await Promise.all([
+  const [config, counts, entries, routes] = await Promise.all([
     readSettings(db),
     db
-      .prepare('SELECT day,kind,dimension AS key,count FROM shuttle_daily WHERE day BETWEEN ? AND ? ORDER BY day')
-      .bind(previousFrom, to)
+      .prepare(`SELECT day,kind,dimension AS key,count FROM shuttle_daily WHERE day BETWEEN ? AND ?
+        AND kind!='routeRank' AND (day>=? OR kind NOT IN ('entryHour','search','behavior','mapHealth')) ORDER BY day`)
+      .bind(previousFrom, to, from)
       .all<MetricRow>(),
     db
       .prepare('SELECT * FROM shuttle_reports WHERE id BETWEEN ? AND ? ORDER BY id DESC')
       .bind(previousFrom, to)
       .all<DocumentRow>(),
+    // The rankings are period totals. Avoid returning thousands of daily rows per route.
+    db.prepare(`SELECT ? AS day, 'routeRank' AS kind, dimension AS key, SUM(count) AS count
+          FROM shuttle_daily WHERE day BETWEEN ? AND ? AND kind='routeRank' GROUP BY dimension`)
+      .bind(from, from, to).all<MetricRow>(),
   ]);
   const income = entries.results.map((row) => ({ ...parseIncome(JSON.parse(row.value)), revision: row.revision }));
   return {
     ...config,
     from,
     to,
-    rows: counts.results.filter((row) => row.day >= from),
+    rows: counts.results.filter((row) => row.day >= from).concat(routes.results),
     income: income.filter((item) => item.date >= from),
     previous: {
       from: previousFrom,

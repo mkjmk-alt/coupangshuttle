@@ -3,6 +3,8 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { mapHealth, mapWarnings, mapSite } from '../utils/mapHealth.ts';
+import { completedSessions, deviceGroup, hourlyKey, visitTrends } from '../utils/visitAnalytics.ts';
 
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -205,6 +207,66 @@ test('one tab follows independent actions and the ordered path without counting 
   assert.equal(restoreTraffic(JSON.stringify({ ...visit, seen: ['private'] })), null);
   assert.equal(restoreTraffic(JSON.stringify({ ...visit, source: 'https://example.org/' })), null);
   assert.deepEqual(restoreTraffic(JSON.stringify({ ...visit, extra: 'unwanted' })), visit);
+});
+
+test('a behavior only converts once after a result, independently per action, with inactivity and midnight resets', () => {
+  const at = Date.parse('2026-12-20T20:12:00+09:00');
+  let state;
+  const action = (name, time = at) => {
+    const result = advanceTraffic(restoreTraffic(JSON.stringify(state)), time, 'google', name);
+    state = result.visit;
+    return result.behavior;
+  };
+  assert.equal(action('share'), 'share');
+  action('route');
+  for (const [name, key] of [['save', 'saved'], ['directions', 'directed'], ['share', 'shared']]) {
+    assert.equal(action(name), key);
+    action('route');
+    assert.equal(action(name), name);
+  }
+  assert.equal(action('share', at + 1800000), 'share');
+  const midnight = Date.parse('2026-12-21T00:00:00+09:00');
+  action('route', midnight - 1);
+  assert.equal(action('directions', midnight), 'directions');
+  assert.equal(restoreTraffic(JSON.stringify({ ...state, converted: ['address'] })), null);
+  assert.deepEqual(restoreTraffic(JSON.stringify({ ...state, converted: undefined })).converted, []);
+});
+
+test('visit hours, weekdays and device categories stay coarse and use Korea time', () => {
+  const midnight = Date.parse('2026-12-20T15:00:00Z');
+  assert.equal(hourlyKey(midnight, 'desktop'), '00:desktop');
+  assert.equal(hourlyKey(midnight - 1, 'mobile'), '23:mobile');
+  for (const [headers, expected] of [
+    [{ 'sec-ch-ua-mobile': '?1' }, 'mobile'], [{ 'user-agent': 'iPad Macintosh' }, 'mobile'],
+    [{ 'user-agent': 'X11 Linux' }, 'desktop'], [{}, 'other'],
+  ]) assert.equal(deviceGroup(new Headers(headers)), expected);
+  const stats = visitTrends([
+    {day:'2026-12-21', kind:'entryHour',key:'00:desktop',count:5},
+    {day:'2026-12-21', kind:'entryHour',key:'24:desktop',count:7},
+    {day:'2026-12-20', kind:'entryHour',key:'23:mobile',count:4},
+    {day:'2026-12-20', kind:'view',key:'session',count:4},
+    {day:'2026-12-20', kind:'view',key:'page',count:50},
+    {day:'2026-12-14', kind:'view',key:'return',count:2},
+  ]);
+  assert.deepEqual(stats.byDevice, {mobile:4,desktop:5,other:0});
+  assert.equal(stats.grid[0][0], 5);
+  assert.equal(stats.grid[6][23], 4);
+  assert.equal(stats.measured, 9);
+  assert.deepEqual(stats.days, [2,0,0,0,0,0,4]);
+});
+
+test('same weekday comparisons skip the current hour, partial coverage and midnight', () => {
+  const date = '2026-12-21';
+  const rows = [
+    {day:date, kind:'entryHour',key:'08:mobile',count:4},
+    {day:date, kind:'entryHour',key:'09:desktop',count:1},
+    {day:date, kind:'entryHour',key:'18:other',count:3},
+  ];
+  const now = Date.parse(date + 'T09:53:20+09:00');
+  assert.equal(completedSessions(rows, 8, now), 4);
+  assert.equal(completedSessions(rows, 10, now), null);
+  assert.equal(completedSessions(rows, 8, Date.parse(date + 'T00:30:00+09:00')), null);
+  assert.equal(completedSessions(rows, 8, Date.parse(date + 'T19:00:00+09:00')), 8);
 });
 
 test('only valid events, separate private settings and real amounts, no writes without auth', async (t) => {
@@ -520,4 +582,91 @@ test('only valid events, separate private settings and real amounts, no writes w
   assert.equal(removedCenter.settings.sponsor.center, '');
   assert.equal(removedCenter.settings.survey, true);
   assert.equal(removedCenter.income.length, 1);
+
+  await t.test('expanded stats require fresh opt-in, public route tuples and fixed dimensions', async () => {
+    process.env.SHUTTLE_ROUTE_NAMES = JSON.stringify({ ANS4: { 주간조: ['군자'], 오후조: ['구로/사당'] } });
+    const body = (kind, key) => ({ kind, key });
+    const post = async (kind, key) => {
+      const req = request('POST', body(kind, key));
+      req.headers.set('x-shuttle-stats', 'usage');
+      req.headers.set('user-agent', 'Mobile example-model');
+      return (await api.POST(req)).status;
+    };
+    const getLive = (auth = true) => admin.GET(new Request(url + '/api/editor/insights?live=1', {
+      headers: auth ? { 'x-editor-key': key } : {},
+    }));
+    const live = async () => (await getLive()).json();
+    assert.equal((await getLive(false)).status, 401);
+    assert.equal((await getLive()).headers.get('cache-control'), 'private, no-store');
+    assert.ok((await live()).minutes.every(m => !m.sessions && !m.views && !m.routes));
+    const route = JSON.stringify(['ANS4','주간조','군자']);
+    assert.equal((await send(body('routeRank', route))).status, 400);
+    assert.equal((await send(body('mapHealth', 'missing'))).status, 400);
+    assert.equal(await post('mapHealth', 'example.test:ready'), 400);
+    assert.equal(await post('mapHealth', 'private'), 400);
+    for (const [kind, value] of [
+      ['entryHour', '02:mobile'], ['search','stop:address'], ['behavior','viewed'],
+      ['behavior','private'], ['routeRank','군자'], ['routeRank', ' ' + route],
+      ...[['ANS4','주간조','미등록'], ['ANS4','오후조','군자'], ['OTHER','주간조','군자'],
+        ['ANS4','toString','군자'], ['ANS4','all','미등록'], ['ANS4','주간조','군자','extra']]
+        .map(tuple => ['routeRank', JSON.stringify(tuple)]),
+    ]) assert.equal(await post(kind, value), 400, kind + value);
+    let now = Date.parse('2027-03-01T23:59:02+09:00');
+    const clock = t.mock.method(Date, 'now', () => now);
+    try {
+      for (const [kind, value] of [
+        ['view','first'], ['view','page'], ['traffic','naver:route:first'], ['traffic','naver:route:repeat'],
+        ['search','stop:miss'], ['search','boarding:hit'], ['routeRank',route],
+        ['behavior','saved'], ['behavior','save'], ['behavior','shared'], ['behavior','directed'],
+      ]) assert.equal(await post(kind, value), 204, kind + value);
+      for (const state of ['ready','timeout','error','ready','ready']) assert.equal(await post('mapHealth', state), 204);
+      const a = await live();
+      assert.equal(a.mapWarnings[0].host, 'other');
+      assert.equal(a.mapWarnings[0].rate, 0.4);
+      assert.deepEqual(a.minutes.at(-1), { minute: Math.floor(now / 60000), sessions:1, views:2, routes:2 });
+      assert.equal(a.today.visitors, 1);
+      now += 60000;
+      await post('view','return');
+      assert.equal(await post('routeRank',route), 204);
+      assert.equal(await post('routeRank', JSON.stringify(['ANS4','all','군자'])), 204);
+      const b = await live();
+      assert.equal(b.minutes.at(-2).views, 2);
+      assert.equal(b.today.views, 1);
+      assert.deepEqual(b.mapWarnings, []);
+      const {rows} = await (await read()).json();
+      const count = (kind, key) => rows.find(r => r.kind === kind && r.key === key)?.count;
+      assert.equal(count('routeRank',route), 2);
+      assert.equal(count('behavior','save'), 2);
+      for (const k of ['viewed','saved','shared','share','directions','directed']) assert.equal(count('behavior',k), 1);
+      assert.equal(count('entryHour','23:mobile'), 1);
+      assert.equal(count('entryHour','00:mobile'), 1);
+      assert.doesNotMatch(JSON.stringify(rows), /example-model|미등록|address/);
+      now += 4 * 60000;
+      assert.equal((await live()).minutes.reduce((n,m) => n + m.views, 0), 1);
+      await post('view','page');
+      assert.equal((await live()).minutes.at(-1).views, 1);
+      now += 7 * 86400000;
+      const later = await live();
+      assert.equal(later.lastWeek.views, 2);
+      assert.ok(later.minutes.every(m => !m.views && !m.routes));
+    } finally { clock.mock.restore(); }
+  });
+});
+
+test('map health separates sites, startup and later failures, and requires a sufficient sample', () => {
+  const today = '2026-12-23';
+  const host = 'shuttlemap.pages.dev';
+  assert.equal(mapSite(host, 'new.example'), host);
+  assert.equal(mapSite('new.example', 'new.example'), 'new.example');
+  assert.equal(mapSite('preview.' + host, host), 'other');
+  const sample = (key, count, day=today) => ({kind:'mapHealth', key:host+':'+key, count, day});
+  const partial = [sample('error', 1), sample('ready', 3), sample('runtime', 1), sample('ready:private', 10)];
+  assert.deepEqual(mapWarnings(partial, today), []);
+  const rows = [...partial, sample('ready', 1), sample('ready', 9, '2026-12-22'), sample('timeout', 1, '2026-12-22')];
+  assert.equal(mapWarnings(rows, today)[0].rate, 0.2);
+  assert.equal(mapWarnings(rows, today)[0].priorRate, 0.1);
+  assert.equal(mapHealth(rows)[0].runtime, 1);
+  assert.equal(mapHealth(rows)[0].loads, 15);
+  assert.deepEqual(mapWarnings([...rows, sample('timeout', 1, '2026-12-22')], today), []);
+  assert.equal(mapWarnings([sample('missing', 1)], today).length, 1);
 });

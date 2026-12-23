@@ -8,6 +8,7 @@ import { useRouteChanges, SavedChanges } from '../shared/SavedChanges';
 import { exportRoutes, importRoutes } from '../utils/savedTransfer';
 import { loadInitialShuttleData } from '../utils/shuttleDataLoader';
 import ShuttleIcon from './ShuttleIcon';
+import { useSiteInsights } from './SiteInsights';
 import { useEffect, useRef, useMemo, useState, useSyncExternalStore } from 'react';
 import { getCenterRouteUrl, formatCenterName } from '@/utils/centerDisplay';
 import { resolveRouteName } from '@/shared/routeNames.mjs';
@@ -93,7 +94,8 @@ function useSavedRoutes() {
     const existing = parseSaved(readSaved());
     const remove = existing.some((item) => sameRoute(item, choice));
     const next = remove ? existing.filter((item) => !sameRoute(item, choice)) : [choice, ...existing];
-    writeSaved(next, remove ? '저장 목록에서 삭제했습니다.' : '이 브라우저에 노선을 저장했습니다.');
+    const written = writeSaved(next, remove ? '저장 목록에서 삭제했습니다.' : '이 브라우저에 노선을 저장했습니다.');
+    return written && !remove;
   }
 
   return { saved, toggle, writeSaved, notice, setNotice };
@@ -238,6 +240,7 @@ export function SavedRoutesButton() {
 }
 
 export default function RouteShortcuts({ centers, current, onSelect, onCompare }: Props) {
+  const { behavior } = useSiteInsights();
   const { saved, toggle, notice, setNotice } = useSavedRoutes();
   const active = current && saved.find(item => item.center === current.center && item.shift === current.shift
     && resolveRouteName(Object.keys(centers[item.center]?.shifts?.[item.shift] ?? {}), item.route) === current.route);
@@ -263,7 +266,9 @@ export default function RouteShortcuts({ centers, current, onSelect, onCompare }
       setNotice('시간표 링크를 복사했습니다.');
     } catch {
       window.prompt('시간표 링크를 복사해 주세요.', url);
+      return;
     }
+    behavior('share');
   }
 
   if (!current && !onCompare && !notice) return null;
@@ -273,7 +278,12 @@ export default function RouteShortcuts({ centers, current, onSelect, onCompare }
       <div className="route-shortcut-actions">
         {current && (
           <button type="button" aria-pressed={!!active} aria-label={active ? '저장 해제' : '노선 저장'}
-            onClick={() => toggle(active || { ...current, name: formatCenterName(centers[current.center]?.center?.name || current.center, current.center) })}>
+            onClick={() => {
+              const added = toggle(active || {
+                ...current, name: formatCenterName(centers[current.center]?.center?.name || current.center, current.center),
+              });
+              if (added) behavior('save');
+            }}>
             <ShuttleIcon name="save" /><span>{active ? '저장 해제' : '노선 저장'}</span>
           </button>
         )}

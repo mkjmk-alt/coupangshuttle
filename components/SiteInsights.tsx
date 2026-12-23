@@ -8,6 +8,7 @@ import {
   classifyReferrer,
   restoreTraffic,
   TRAFFIC_STORAGE,
+  type Behavior,
   type TrafficAction,
   type TrafficVisit,
 } from '@/utils/insightsTraffic';
@@ -15,9 +16,11 @@ import {
 export const LAST_VIEW = 'shuttle.lastView';
 export const SURVEY_ANSWERED = 'shuttle.alertSurveyAnswered';
 type Track = (kind: Metric, key?: string) => Promise<boolean>;
-type Context = PublicOffers & { track: Track; stats: boolean; traffic: (action: TrafficAction) => void };
+type Context = PublicOffers & {
+  track: Track; stats: boolean; traffic: (action: TrafficAction) => void; behavior: (action: Behavior) => void;
+};
 const Context = createContext<Context>({
-  offers: [], slot: '', stats: false, track: async () => false, traffic: () => {},
+  offers: [], slot: '', stats: false, track: async () => false, traffic: () => {}, behavior: () => {},
 });
 
 export function useSiteInsights() {
@@ -45,8 +48,37 @@ export function useTrafficView(action: 'route' | 'detail', resultKey: string) {
   }, [action, resultKey, stats, traffic]);
 }
 
-export function useRouteView(resultKey: string) {
+export function useRouteView(resultKey: string, route?: { center: string; shift: string; route: string }) {
   useTrafficView('route', resultKey);
+  const { stats, track } = useSiteInsights();
+  const previous = useRef('');
+  const rank = stats && resultKey && route ? JSON.stringify([route.center, route.shift, route.route]) : '';
+  useEffect(() => {
+    if (rank && rank !== previous.current) void track('routeRank', rank);
+    previous.current = rank;
+  }, [rank, track]);
+}
+
+// Only the outcome leaves the browser. Count an intentional quick selection or a
+// settled search once; never turn loading states or every keystroke into misses.
+export function useSearchOutcome(
+  type: 'center' | 'route' | 'boarding' | 'stop', query: string, matched: boolean, ready = true,
+) {
+  const { stats, track } = useSiteInsights();
+  const last = useRef('');
+  const term = stats ? query.trim().toLowerCase() : '';
+  const flush = useCallback(() => {
+    if (!ready || !term || last.current === term) return;
+    last.current = term;
+    void track('search', type + (matched ? ':hit' : ':miss'));
+  }, [matched, ready, term, track, type]);
+  useEffect(() => {
+    if (!term) last.current = '';
+    if (!ready || !term) return;
+    const timer = window.setTimeout(flush, 650);
+    return () => window.clearTimeout(timer);
+  }, [flush, ready, term]);
+  return flush;
 }
 
 export default function SiteInsights({
@@ -89,7 +121,7 @@ export default function SiteInsights({
       if (!stats) return false;
       return fetch('/api/insights', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Shuttle-Stats': 'usage' },
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         keepalive: true,
@@ -101,7 +133,7 @@ export default function SiteInsights({
     [stats],
   );
 
-  const traffic = useCallback((action?: TrafficAction) => {
+  const traffic = useCallback((action?: TrafficAction | Behavior) => {
     if (!stats) return;
     let previous = visit.current;
     if (!previous) {
@@ -121,6 +153,7 @@ export default function SiteInsights({
       /* Storage availability never gates route access or link activation. */
     }
     for (const key of next.keys) void track('traffic', key);
+    if (next.behavior) void track('behavior', next.behavior);
   }, [stats, track]);
 
   useEffect(() => {
@@ -147,7 +180,7 @@ export default function SiteInsights({
   }, [path, stats, track, traffic]);
 
   return (
-    <Context.Provider value={{ ...publicData, slot: ads ? publicData.slot : '', stats, track, traffic }}>
+    <Context.Provider value={{ ...publicData, slot: ads ? publicData.slot : '', stats, track, traffic, behavior: traffic }}>
       {children}
     </Context.Provider>
   );

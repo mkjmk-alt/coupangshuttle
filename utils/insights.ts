@@ -129,7 +129,8 @@ export type Income = {
   redemptions: number | null;
 };
 export type DailyIncome = Income & { revision: number };
-export type Metric = 'view' | 'traffic' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'firstClick' | 'catalogOpen' | 'ad' | 'survey' | 'coupon';
+export type Metric = 'view' | 'traffic' | 'center' | 'start' | 'compare' | 'impression' | 'click' | 'firstClick' | 'catalogOpen' | 'ad' | 'survey' | 'coupon'
+  | 'entryHour' | 'mapHealth' | 'behavior' | 'search' | 'routeRank';
 export type MetricRow = { day: string; kind: Metric; key: string; count: number };
 export type Report = {
   settings: Settings;

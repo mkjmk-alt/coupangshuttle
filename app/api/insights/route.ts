@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     return json({ message: '같은 사이트의 요청만 허용합니다.' }, 403);
   }
   try {
-    await countEvent(parseEvent(await readBody(request, 160)));
+    await countEvent(parseEvent(await readBody(request, 384)), request.headers, url.hostname);
     return new Response(null, { status: 204 });
   } catch (error) {
     return failure(error);

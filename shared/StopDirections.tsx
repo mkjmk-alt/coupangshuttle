@@ -23,6 +23,7 @@ interface Props {
   };
   locate?: () => Promise<Point>;
   appName?: string;
+  onDirections?: () => void;
 }
 
 const maps = [
@@ -50,7 +51,7 @@ export function StopDirections(props: Props) {
   </>;
 }
 
-function DirectionsDialog({ stop, locate, appName, close }: Props & { close: () => void }) {
+function DirectionsDialog({ stop, locate, appName, onDirections, close }: Props & { close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const title = useId();
   const { point, name, address, query, centerUrl } = directionTarget(stop);
@@ -94,6 +95,8 @@ function DirectionsDialog({ stop, locate, appName, close }: Props & { close: () 
     external.rel = 'noopener noreferrer';
     external.click();
     setOrigin(null);
+    // A missing destination coordinate opens a search, not walking directions.
+    if (point) onDirections?.();
   }
 
   return <dialog ref={ref} className="shuttle-directions-dialog" aria-labelledby={title}

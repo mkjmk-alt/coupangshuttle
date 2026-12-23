@@ -6,11 +6,13 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import SiteInsights, { LAST_VIEW, SURVEY_ANSWERED } from './SiteInsights';
 import { TRAFFIC_STORAGE } from '@/utils/insightsTraffic';
 
-type Choice = 'accepted' | 'rejected' | 'stats' | 'all';
+type Choice = 'accepted' | 'rejected' | 'stats' | 'all' | 'usage' | 'usageAds';
 const STORAGE_KEY = 'csm_ad_consent_v1';
 const serverChoice = () => undefined;
-const hasAds = (choice?: Choice | null) => choice === 'accepted' || choice === 'all';
-const hasStats = (choice?: Choice | null) => choice === 'stats' || choice === 'all';
+const hasAds = (choice?: Choice | null) => choice === 'accepted' || choice === 'all' || choice === 'usageAds';
+// Prior consent covered aggregate views without the selected timetable. Ask before expanding it.
+const hasStats = (choice?: Choice | null) => choice === 'usage' || choice === 'usageAds';
+const previousScope = (choice?: Choice | null) => choice === 'stats' || choice === 'all';
 
 function clearTraffic() {
   try {
@@ -23,7 +25,8 @@ function clearTraffic() {
 function readStoredChoice(): Choice | null {
   try {
     const value = localStorage.getItem(STORAGE_KEY);
-    return value === 'accepted' || value === 'rejected' || value === 'stats' || value === 'all' ? value : null;
+    return value === 'accepted' || value === 'rejected' || value === 'stats' || value === 'all'
+      || value === 'usage' || value === 'usageAds' ? value : null;
   } catch {
     return null;
   }
@@ -52,14 +55,14 @@ function Preferences({ choice, save }: { choice: Choice | null; save: (choice: C
     <div className="consent-panel" role="dialog" aria-labelledby="privacy-consent-title">
       <div className="consent-body">
         <div>
-          <strong id="privacy-consent-title">광고와 이용 통계 설정</strong>
+          <strong id="privacy-consent-title">{previousScope(choice) ? '이용 통계 항목이 늘었습니다' : '광고와 이용 통계 설정'}</strong>
           <p>
-            둘 다 거부해도 노선 조회와 비교는 무료입니다. <Link href="/privacy">자세히 보기</Link>
+            검색어와 위치는 통계에 남기지 않습니다. 거부해도 무료로 이용할 수 있습니다. <Link href="/privacy">자세히 보기</Link>
           </p>
           <div className="consent-choices">
             <label>
               <input type="checkbox" checked={stats} onChange={(event) => setStats(event.target.checked)} />
-              검색 유입·방문·노선 조회·제휴·설문 통계
+              유입·홍보 링크·시간대·기기 유형·지도 로딩·근무조와 노선·검색과 재시도·저장·길찾기·공유·제휴·설문 통계
             </label>
             <label>
               <input type="checkbox" checked={ads} onChange={(event) => setAds(event.target.checked)} />
@@ -74,7 +77,7 @@ function Preferences({ choice, save }: { choice: Choice | null; save: (choice: C
           <button
             type="button"
             disabled={!stats && !ads}
-            onClick={() => save(stats ? (ads ? 'all' : 'stats') : 'accepted')}
+            onClick={() => save(stats ? (ads ? 'usageAds' : 'usage') : 'accepted')}
           >
             선택 동의
           </button>
@@ -127,7 +130,7 @@ export default function PrivacyConsent({ children }: { children: ReactNode }) {
   return (
     <SiteInsights stats={!admin && hasStats(choice)} ads={!admin && hasAds(choice)}>
       {children}
-      {choice !== undefined && (open || (!admin && choice === null)) && (
+      {choice !== undefined && (open || (!admin && (choice === null || previousScope(choice)))) && (
         <Preferences key={choice ?? 'new'} choice={choice} save={save} />
       )}
     </SiteInsights>

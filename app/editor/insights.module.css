@@ -41,6 +41,8 @@
 .actions { gap: 7px; justify-content: flex-start; }
 .period button[aria-label] { font-size: 20px; padding: 2px 12px; }
 .tabs { display: grid; grid-template-columns: repeat(6,1fr); border-bottom: 1px solid #d1e4db; }
+.tabs.analysisTabs { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.panel .scope { margin: 0; font-weight: 600; }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 12px 2px; color: var(--muted); background: transparent; font-size: 16px; }
 .tabs button[aria-pressed=true] { border-color: var(--primary); color: var(--primary-dark); }
 .stack,.card,.panel form { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
@@ -123,6 +125,8 @@
   .periodTable :is(th,td) { padding: 10px 3px; font-size: 13px; white-space: normal; }
   .periodTable thead th { font-size: 12px; }
   .tabs button { font-size: clamp(14px,3.65vw,15px); letter-spacing: -.05em; }
+  .analysisTabs button { font-size: clamp(12px,3.55vw,15px); padding-inline: 0; }
+  .header .actions button { font-size: 13px; padding: 7px 9px; }
   .kpis,.facts { gap: 9px; }
   .facts > div { padding: 12px; }
   .kpi strong { font-size: 21px; }

@@ -577,7 +577,7 @@ textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--primary
 .consent-actions button:disabled { background: var(--soft-line); color: var(--muted); }
 .consent-choices { display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .consent-choices label { display: flex; gap: 6px; align-items: center; min-height: 36px; font-size: 14px; cursor: pointer; }
-.consent-choices input { width: 18px; height: 18px; accent-color: var(--primary); }
+.consent-choices input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary); }
 @media (max-width: 759px) { .consent-actions { margin-top: 10px; } }
 @media (min-width: 760px) {
   .consent-body { display: grid; grid-template-columns: 1fr 240px; align-items: center; gap: 20px; }

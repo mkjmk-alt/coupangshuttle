@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
 import { findBoardings, prepareBoardingSearch } from './boardingSearch.mjs';
 import './boarding.css';
 
@@ -14,17 +14,26 @@ interface Boarding {
   rank: number;
 }
 
+export interface BoardingSearchState {
+  query: string;
+  matched: boolean;
+  ready: boolean;
+  confirm: Ref<() => void>;
+}
+
 interface Props {
   version: string;
   base?: string;
   centers: Record<string, { center?: { name?: string }; shifts?: Record<string, object> }>;
   onSelect: (selection: Boarding) => void;
+  SearchObserver?: ComponentType<BoardingSearchState>;
 }
 
 const pageSize = 12;
-export function BoardingFinder({ version, base = '', centers, onSelect }: Props) {
+export function BoardingFinder({ version, base = '', centers, onSelect, SearchObserver }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const confirmSearch = useRef<(() => void) | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(pageSize);
@@ -70,6 +79,8 @@ export function BoardingFinder({ version, base = '', centers, onSelect }: Props)
 
   return (
     <section className="boarding-finder" aria-label="정류장으로 센터 찾기">
+      {SearchObserver && <SearchObserver query={query} matched={matches.length > 0}
+        ready={open && eligible && !!active?.rows} confirm={confirmSearch} />}
       <button className="boarding-toggle" type="button" aria-expanded={open} aria-controls={id}
         onClick={() => {
           setOpen(!open);
@@ -117,7 +128,7 @@ export function BoardingFinder({ version, base = '', centers, onSelect }: Props)
             <ul>
               {results.slice(0, limit).map((row, i) => (
                 <li key={i}>
-                  <button type="button" onClick={() => { setOpen(false); onSelect(row); }}>
+                  <button type="button" onClick={() => { confirmSearch.current?.(); setOpen(false); onSelect(row); }}>
                     <b>{row.time || '미확인'}</b>
                     <span>
                       <strong>{centers[row.center]?.center?.name || row.center}</strong>

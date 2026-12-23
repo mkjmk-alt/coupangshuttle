@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { CenterDirectoryItem } from '@/utils/centerDirectory';
 import { getCenterHomepage, matchesCenterSearch } from '@/utils/centerDisplay';
+import { useSearchOutcome } from './SiteInsights';
 
 const regions = ['전체', '경기', '인천', '서울', '충청', '경상', '전라', '기타'];
 
@@ -26,6 +27,7 @@ export default function CenterDirectory({ items, children }: { items: CenterDire
       matchesCenterSearch([item.code, item.name, item.region, item.address], query),
     );
   }, [items, query, region]);
+  const confirmSearch = useSearchOutcome('center', query, visibleItems.length > 0, items.length > 0);
 
   return (
     <section className="center-directory-panel" aria-label="센터 목록">
@@ -59,7 +61,7 @@ export default function CenterDirectory({ items, children }: { items: CenterDire
                 <p className="center-directory-code">
                   {item.name.toLowerCase() === item.code.toLowerCase() ? item.region : `${item.code} · ${item.region}`}
                 </p>
-                <h2><Link href={`/centers/${encodeURIComponent(item.code)}`}>{item.name}</Link></h2>
+                <h2><Link href={`/centers/${encodeURIComponent(item.code)}`} onClick={confirmSearch}>{item.name}</Link></h2>
                 <p className="center-directory-address">{item.address || '센터 주소가 등록되지 않았습니다.'}</p>
                 <p className="center-directory-stats">
                   <span>근무조 <b>{item.shiftCount}</b></span>
@@ -68,9 +70,10 @@ export default function CenterDirectory({ items, children }: { items: CenterDire
                 </p>
               </div>
               <div className="center-directory-actions">
-                <Link href={`/stops?center=${encodeURIComponent(item.code)}`}>정류장 조회</Link>
+                <Link href={`/stops?center=${encodeURIComponent(item.code)}`} onClick={confirmSearch}>정류장 조회</Link>
                 <a
                   href={getCenterHomepage(item.code)}
+                  onClick={confirmSearch}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`${item.name} 센터 공식 홈페이지 (새 탭)`}

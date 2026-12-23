@@ -1,6 +1,6 @@
 import { editorBackend } from '@/utils/siteMigration';
 import { secretsMatch } from '@/utils/editorKey';
-import { failure, getReport, json, readBody, saveReport } from '@/utils/insightsServer';
+import { failure, getLiveVisits, getReport, json, readBody, saveReport } from '@/utils/insightsServer';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,8 @@ export async function GET(request: Request) {
   const denied = authenticate(request);
   if (denied) return denied;
   try {
-    return json(await getReport(new URL(request.url)));
+    const url = new URL(request.url);
+    return json(url.searchParams.get('live') === '1' ? await getLiveVisits() : await getReport(url));
   } catch (error) {
     return failure(error);
   }

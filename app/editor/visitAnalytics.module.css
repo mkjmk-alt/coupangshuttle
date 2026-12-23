@@ -1,0 +1,32 @@
+.live { display:grid; grid-template-columns:1.14fr 1fr; border-radius:20px; background:white; border:1px solid #d3e7df; overflow:hidden; }
+.pulse,.today { display:grid; gap:15px; padding:24px; align-content:space-between; min-width:0; }
+.pulse { color:white; background:linear-gradient(120deg,#075448,#086558); }
+.pulse .dot { display:inline-block; width:8px; height:8px; margin:0 10px 3px 4px; border-radius:50%; box-shadow:0 0 0 4px #84ebbf29; background:#94f7c8; }
+.live .pulse small { color:#cbf2e6; }
+.counters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.counters span { color:#dff7ee; font-size:14px; font-weight:620; }
+.counters strong,.total strong { display:block; font-size:clamp(24px,2.15vw,32px); line-height:1.4; letter-spacing:-.04em; overflow-wrap:anywhere; }
+.counters small { padding-left:4px; }
+.bars { height:25px; display:flex; gap:3px; align-items:end; margin-top:9px; }
+.bars i { background:#85dfbf; border-radius:4px; flex:1; min-height:2px; }
+.total { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; color:var(--primary-dark); }
+.total span,.today span { font-size:14px; }
+.days { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:5px; }
+.days button { display:flex; flex-direction:column; align-items:center; padding:6px 1px; font-size:13px; }
+.days button[aria-pressed=true] { color:white; border-color:#086957; background:#086957; }
+.days button b { font-size:14px; max-width:100%; }
+.hourChart { display:flex; height:128px; background:repeating-linear-gradient(to bottom,#e4f0e9 0 1px,transparent 1px 25%); }
+.hourChart button { display:flex; align-items:flex-end; padding:0 1px; background:none; border:0; border-radius:4px; flex:1; }
+.hourChart i { width:100%; min-height:2px; background:#a5ddce; border-radius:4px 4px 0 0; }
+.hourChart button[aria-pressed=true] i,.hourChart button:hover i { background:#007b65; }
+.scale { display:flex; justify-content:space-between; font-size:12px; margin-top:-10px; color:#52716b; }
+.strip { height:18px; border-radius:8px; display:flex; overflow:hidden; margin:8px 0; }
+.mobile { background:#08846b; }
+.desktop { background:#5173bd; }
+.other { background:#b8c0c5; }
+.device { display:grid; grid-template-columns:1fr auto minmax(61px,auto); align-items:center; gap:15px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+.device i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:7px; }
+.device b { text-align:right; }
+@media(max-width:800px){.live { grid-template-columns:1fr; }.pulse,.today { padding:17px; gap:11px; }}
+@media(max-width:530px){.days { grid-template-columns:repeat(4,minmax(0,1fr)); }.counters {gap:10px;}.counters span {font-size:13px;}.device {font-size:14px;gap:8px;}}
+.mapSite { display:grid; gap:10px; font-size:15px; }

@@ -1,5 +1,7 @@
 'use client';
 
+import { useSiteInsights } from './SiteInsights';
+import type { MapStatus } from '@/utils/mapHealth';
 import dynamic from 'next/dynamic';
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Map, CustomOverlayMap, Polyline, ZoomControl, useKakaoLoader } from 'react-kakao-maps-sdk';
@@ -21,14 +23,15 @@ interface RouteMapInstance {
 }
 
 // Keep an SDK initialization failure local to the map, leaving the selected route and timetable intact.
-class KakaoBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+class KakaoBoundary extends Component<{ children: ReactNode; fallback: ReactNode; onFailure: () => void }> {
   state = { failed: false };
+  componentDidCatch() { this.props.onFailure(); }
   static getDerivedStateFromError() { return { failed: true }; }
   render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
-function KakaoLayer({ stops, focused, onFocusStop, connectStops, boardingOnly, fitRequest, onFailure }: RouteLayerProps & {
-  onFailure: () => void;
+function KakaoLayer({ stops, focused, onFocusStop, connectStops, boardingOnly, fitRequest, onStatus }: RouteLayerProps & {
+  onStatus: (status: MapStatus) => void;
 }) {
   const [map, setMap] = useState<RouteMapInstance | null>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -37,13 +40,13 @@ function KakaoLayer({ stops, focused, onFocusStop, connectStops, boardingOnly, f
   useEffect(() => {
     if (map) return;
     if (error || (!loading && !kakaoAvailable(window.kakao?.maps))) {
-      onFailure();
+      onStatus('error');
       return;
     }
     // An unauthorized domain or blocked SDK may never complete the Kakao loader callback.
-    const timeout = window.setTimeout(onFailure, 8000);
+    const timeout = window.setTimeout(() => onStatus('timeout'), 8000);
     return () => window.clearTimeout(timeout);
-  }, [loading, error, map, onFailure]);
+  }, [loading, error, map, onStatus]);
 
   useEffect(() => {
     const maps = window.kakao?.maps;
@@ -55,20 +58,22 @@ function KakaoLayer({ stops, focused, onFocusStop, connectStops, boardingOnly, f
         if (single) {
           map.setLevel(3);
           map.setCenter(new maps.LatLng(points[0].lat, points[0].lng));
+          onStatus('ready');
           return;
         }
         const bounds = new maps.LatLngBounds();
         for (const stop of points) bounds.extend(new maps.LatLng(stop.lat, stop.lng));
         map.setBounds(bounds, 90, 46, 46, 46);
+        onStatus('ready');
       } catch {
-        onFailure();
+        onStatus('error');
       }
     };
     showStops();
     const observer = new ResizeObserver(showStops);
     observer.observe(container.current);
     return () => observer.disconnect();
-  }, [map, stops, focused, boardingOnly, fitRequest, onFailure]);
+  }, [map, stops, focused, boardingOnly, fitRequest, onStatus]);
 
   if (loading || error || !kakaoAvailable(window.kakao?.maps)) {
     return <p className="route-no-stops" role="status">카카오 지도를 불러오는 중입니다.</p>;
@@ -95,8 +100,19 @@ function KakaoLayer({ stops, focused, onFocusStop, connectStops, boardingOnly, f
 
 export default function KakaoMapWrapper(props: RouteMapProps) {
   const { stops, focused, connectStops, onFocusStop } = props;
-  const [failed, setFailed] = useState(false);
-  const failKakao = useCallback(() => setFailed(true), []);
+  const { stats, track } = useSiteInsights();
+  const [status, setStatus] = useState<MapStatus | null>(key ? null : 'missing');
+  const sent = useRef<MapStatus | null>(null);
+  const onStatus = useCallback((next: MapStatus) => {
+    setStatus(current => current === null || (current === 'ready' && next !== 'ready') ? next : current);
+  }, []);
+  // Resize, zoom and timetable changes reuse the same map. Count its first result only once.
+  const visible = stops.length > 0;
+  useEffect(() => {
+    if (!stats || !visible || !status || sent.current === status) return;
+    void track('mapHealth', sent.current === 'ready' ? 'runtime' : status);
+    sent.current = status;
+  }, [stats, status, track, visible]);
   const [boardingRoute, setBoardingRoute] = useState<ShuttleStop[] | null>(null);
   const [fitRequest, setFitRequest] = useState(0);
   if (!stops.length) {
@@ -114,9 +130,9 @@ export default function KakaoMapWrapper(props: RouteMapProps) {
   }
   return (
     <>
-      {key && !failed ? (
-        <KakaoBoundary fallback={fallback}>
-          <KakaoLayer {...layer} onFailure={failKakao} />
+      {key && (!status || status === 'ready') ? (
+        <KakaoBoundary fallback={fallback} onFailure={() => onStatus('error')}>
+          <KakaoLayer {...layer} onStatus={onStatus} />
         </KakaoBoundary>
       ) : fallback}
       {connectStops && stops.length > 1 && <span className="route-line-note">점선은 정차 순서만 표시합니다.</span>}

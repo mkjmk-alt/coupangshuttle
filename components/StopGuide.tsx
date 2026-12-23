@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { passengerNote, passengerStopName } from '../shared/passengerStops.mjs';
 import { DepartureClock, DepartureRemaining } from '../shared/DepartureClock';
 import { StopDirections } from '../shared/StopDirections';
-import { BoardingFinder } from '../shared/BoardingFinder';
+import { BoardingFinder } from './BoardingFinder';
 import RouteShortcuts, { type RouteChoice } from './RouteShortcuts';
-import { useRouteView, useCenterView } from './SiteInsights';
+import { useRouteView, useCenterView, useSearchOutcome, useSiteInsights } from './SiteInsights';
 import { getStopMapLinks, parseTime } from '@/utils/dataSummary';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadInitialShuttleData, loadShuttleCenter, type InitialShuttleData } from '@/utils/shuttleDataLoader';
@@ -54,6 +54,8 @@ export default function StopGuide() {
   const [selectedRoute, setSelectedRoute] = useState<string | null>('');
   const [filtersOpen, setFiltersOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [typedSearch, setTypedSearch] = useState(false);
+  const { behavior } = useSiteInsights();
   const [sortMode, setSortMode] = useState<'route' | 'name'>('route');
   const [copiedStopId, setCopiedStopId] = useState('');
 
@@ -135,8 +137,10 @@ export default function StopGuide() {
     [activeRoute, activeShift, selectedCenter, selectedFC],
   );
 
-  useRouteView(!unavailable && activeRoute && selectedStops.length
-    ? JSON.stringify([selectedFC, activeShift, activeRoute]) : '');
+  const resultKey = !unavailable && activeRoute && selectedStops.length
+    ? JSON.stringify([selectedFC, activeShift, activeRoute]) : '';
+  useRouteView(resultKey, resultKey && selectedRoute
+    ? { center: selectedFC, shift: activeShift || 'all', route: activeRoute } : undefined);
   const notice = getTimetableNotice(selectedStops);
   const visibleStops = useMemo(() => {
     const filtered = filterGuideStops(selectedStops, searchQuery);
@@ -145,6 +149,9 @@ export default function StopGuide() {
     }
     return filtered;
   }, [searchQuery, selectedStops, sortMode]);
+  // The boarding finder can prefill this field. Only the passenger's own edits count as a second search.
+  const confirmSearch = useSearchOutcome('stop', typedSearch ? searchQuery : '', visibleStops.length > 0,
+    showResults && !unavailable && selectedStops.length > 0);
 
   const selectedCenterName = selectedFC ? data?.[selectedFC]?.center?.name || selectedFC : '';
 
@@ -168,6 +175,7 @@ export default function StopGuide() {
     setSelectedFC(center);
     setSelectedShift(shift);
     setSelectedRoute(route);
+    setTypedSearch(false);
     setSearchQuery('');
     setSortMode('route');
     setFiltersOpen(false);
@@ -338,7 +346,7 @@ export default function StopGuide() {
                   type="search"
                   ref={searchInput}
                   value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onChange={(event) => { setTypedSearch(true); setSearchQuery(event.target.value); }}
                   placeholder="정류장·주소·노선 검색"
                 />
               </label>
@@ -353,7 +361,7 @@ export default function StopGuide() {
 
             {visibleStops.length > 0 ? (
               <DepartureClock stops={visibleStops}>
-                <ol className="stop-guide-list">
+                <ol className="stop-guide-list" onClickCapture={confirmSearch}>
                   {visibleStops.map((stop) => {
                     const stopId = `${stop.fcCode}-${stop.shift}-${stop.route}-${stop.routeIndex}`;
                     const maps = getStopMapLinks(stop);
@@ -379,7 +387,7 @@ export default function StopGuide() {
                           {note && <div className="stop-guide-note">{note}</div>}
                         </div>
                         <div className="stop-guide-item-actions">
-                          <StopDirections stop={stop} />
+                          <StopDirections stop={stop} onDirections={() => behavior('directions')} />
                           {stop.Address && <button type="button" onClick={() => handleCopyAddress(stop)}>
                             {copiedStopId === stopId ? '복사됨' : '주소 복사'}
                           </button>}

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useId, useState } from 'react';
 import { getCenterRouteUrl, normalizeCenterSearch } from '@/utils/centerDisplay';
 import ShuttleIcon from './ShuttleIcon';
-import { useSiteInsights, useTrafficView } from './SiteInsights';
+import { useSearchOutcome, useSiteInsights, useTrafficView } from './SiteInsights';
 
 interface Timetable {
   route: string;
@@ -25,21 +25,25 @@ function StopName({ name }: { name: string }) {
   );
 }
 
-function RouteTimetable({ code, shift, timetable, single, open, onToggle }: {
+function RouteTimetable({ code, shift, timetable, single, open, onToggle, confirmSearch }: {
   code: string; shift: string; timetable: Timetable; single: boolean; open: boolean; onToggle: () => void;
+  confirmSearch: () => void;
 }) {
   const { route, notice, hasMap, stops, sourceDeparture } = timetable;
   const panelId = useId();
-  const { traffic } = useSiteInsights();
+  const { traffic, track } = useSiteInsights();
   const returnTrip = /퇴근\s*(?:편도|만\s*운행|노선|-센터환승)/.test(`${shift} · ${route}`);
   const title = `${route}${route.endsWith('노선') ? '' : ' 노선'} 시간표`;
 
   return (
-    <section className="center-timetable" aria-label={title}>
+    <section className="center-timetable" aria-label={title} onClickCapture={confirmSearch}>
       <div className="center-timetable-title">
         <h2>
           {single ? title : (
-            <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle}>
+            <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => {
+              if (!open && stops.length) void track('routeRank', JSON.stringify([code, shift, route]));
+              onToggle();
+            }}>
               {title} <ShuttleIcon name="down" />
             </button>
           )}
@@ -107,11 +111,12 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string[] | null>(null);
   const selected = shifts.find(({ shift }) => shift === choice) ?? shifts[0];
+  const filter = normalizeCenterSearch(query);
+  const routes = selected?.routes.filter(({ route }) => normalizeCenterSearch(route).includes(filter)) ?? [];
+  const confirmSearch = useSearchOutcome('route', query, routes.length > 0, Boolean(selected));
 
   if (!selected) return <p>등록된 근무조와 노선이 없습니다.</p>;
 
-  const filter = normalizeCenterSearch(query);
-  const routes = selected.routes.filter(({ route }) => normalizeCenterSearch(route).includes(filter));
   const multiple = shifts.length > 1 || selected.routes.length > 1;
   // The most recently opened timetable is the destination of the footer link.
   const openRoutes = expanded ?? routes.slice(0, 1).map(item => item.route);
@@ -148,11 +153,11 @@ export default function CenterShiftRoutes({ code, shifts }: { code: string; shif
         <RouteTimetable key={timetable.route}
           code={code} shift={selected.shift} timetable={timetable}
           single={routes.length === 1} open={openRoutes.includes(timetable.route)}
-          onToggle={() => toggleRoute(timetable.route)} />
+          onToggle={() => toggleRoute(timetable.route)} confirmSearch={confirmSearch} />
       )) : <p>{filter ? '일치하는 노선이 없습니다.' : '이 근무조에는 등록된 노선이 없습니다.'}</p>}
       <div className="center-detail-actions">
         <Link href={getCenterRouteUrl(code, selected.shift, activeRoute ?? 'all')} prefetch={false}
-          onClick={() => traffic('stops')}>
+          onClick={() => { confirmSearch(); traffic('stops'); }}>
           {activeRoute ?? `${selected.shift} 전체`} 정류장 조회
         </Link>
       </div>

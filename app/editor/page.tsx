@@ -9,7 +9,7 @@ import StopIssuePanel from './StopIssuePanel';
 import type { ShuttleData, Stop, StopTarget } from './types';
 
 const InsightsPanel = dynamic(() => import('./InsightsPanel'), {
-  loading: () => <p role="status" className="p-6 text-center">광고·수익 관리를 여는 중입니다.</p>,
+  loading: () => <p role="status" className="p-6 text-center">관리 화면을 여는 중입니다.</p>,
 });
 
 // Dynamically import Map component to avoid SSR issues
@@ -570,7 +570,7 @@ function EditorContent() {
   const [distThreshold, setDistThreshold] = useState(500);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
-  const [showInsights, setShowInsights] = useState(false);
+  const [showInsights, setShowInsights] = useState<'analytics' | 'ads' | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatus>('checking');
   const [editorKey, setEditorKey] = useState('');
@@ -1452,7 +1452,7 @@ function EditorContent() {
   }
 
   if (showInsights) {
-    return <InsightsPanel editorKey={editorKey} centers={data} onBack={() => setShowInsights(false)} />;
+    return <InsightsPanel editorKey={editorKey} centers={data} analytics={showInsights === 'analytics'} onBack={() => setShowInsights(null)} />;
   }
 
   if (loading) {
@@ -1467,7 +1467,8 @@ function EditorContent() {
   if (!data) {
     return <div className="p-8 text-center" role="alert">
       정류장 데이터를 불러오지 못했습니다.
-      <button className="ml-3 p-3 font-bold" onClick={() => setShowInsights(true)}>광고·수익 관리</button>
+      <button className="ml-3 p-3 font-bold" onClick={() => setShowInsights('analytics')}>방문 분석</button>
+      <button className="ml-3 p-3 font-bold" onClick={() => setShowInsights('ads')}>광고·수익 관리</button>
       <button className="ml-3 p-3 font-bold" onClick={() => setLoadAttempt(loadAttempt + 1)}>다시 시도</button>
     </div>;
   }
@@ -1488,7 +1489,13 @@ function EditorContent() {
         </div>
         <div className="flex flex-wrap gap-3">
             <button
-                onClick={() => { setShowInsights(true); window.scrollTo(0, 0); }}
+                onClick={() => { setShowInsights('analytics'); window.scrollTo(0, 0); }}
+                className="px-5 py-2.5 bg-emerald-700 text-white font-bold rounded-xl"
+            >
+                방문 분석
+            </button>
+            <button
+                onClick={() => { setShowInsights('ads'); window.scrollTo(0, 0); }}
                 className="px-5 py-2.5 bg-emerald-50 text-emerald-700 font-bold rounded-xl"
             >
                 광고·수익 관리
