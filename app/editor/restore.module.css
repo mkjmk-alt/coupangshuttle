@@ -1,0 +1,12 @@
+.note, .restore { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.note { color: #486562; }
+.restore { display: grid; justify-items: start; gap: 10px; }
+.restore ul { width: 100%; max-height: 40vh; overflow: auto; background: white; border: 1px solid var(--line); border-radius: 12px; }
+.restore ul > li { padding: 12px; }
+.restore ul > li + li { border-top: 1px solid var(--line); }
+.restore summary { padding-block: 9px; color: var(--primary-dark); cursor: pointer; font-weight: 650; }
+.restore ol { font-size: 13px; }
+.warning { color: #993720; font-weight: 650; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.restore button { min-height: 44px; padding: 8px 12px; background: white; color: var(--primary-dark); border-radius: 10px; border: 1px solid var(--line); font-weight: 700; }
+.restore .apply:not(:disabled) { background: var(--primary-dark); color: white; }

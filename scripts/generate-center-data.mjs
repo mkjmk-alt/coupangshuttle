@@ -1,4 +1,5 @@
 import { createBoardingIndex } from '../shared/boardingSearch.mjs';
+import { publicShuttleData } from '../shared/publicRoutes.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +13,7 @@ const indexPath = path.join(dataDirectory, 'shuttle_index.json');
 const centersDirectory = path.join(dataDirectory, 'centers');
 
 const sourceText = await readFile(sourcePath, 'utf8');
-const sourceData = JSON.parse(sourceText);
+const sourceData = publicShuttleData(JSON.parse(sourceText));
 const sourceVersion = createHash('sha256').update(sourceText).digest('hex').slice(0, 16);
 
 await mkdir(centersDirectory, { recursive: true });

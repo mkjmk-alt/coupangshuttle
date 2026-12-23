@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as guide from '../utils/stopGuideData.ts';
-import { loadInitialShuttleData } from '../utils/shuttleDataLoader.ts';
+import { loadInitialShuttleData, loadShuttleCenter } from '../utils/shuttleDataLoader.ts';
+import { publicShuttleData } from '../shared/publicRoutes.mjs';
+import { createBoardingIndex } from '../shared/boardingSearch.mjs';
+import { importRoutes } from '../utils/savedTransfer.ts';
 
 const stop = (name, time) => ({ Name: name, Time: time, Address: '경기도 테스트 주소' });
 const data = {
@@ -151,4 +154,37 @@ test('a failed center index still restores the link from the full data file', as
   assert.equal(result.usesCenterFiles, false);
   assert.equal(stops.length, 1);
   assert.equal(stops[0].Time, '17:30');
+});
+
+test('only full stop lists determine route visibility, without changing the editor source', async context => {
+  const raw = {
+    CAL1: { shifts: { 심야조: { 심야: [] }, 주간조: { 빈노선: [], 정상: [stop('정문', '07:30')] } } },
+    EMPTY: { shifts: { 심야조: { 심야: [] } } },
+  };
+  const original = structuredClone(raw);
+  const visible = publicShuttleData(raw);
+  assert.deepEqual(visible, { CAL1: { shifts: { 주간조: { 정상: [stop('정문', '07:30')] } } } });
+  assert.deepEqual(raw, original);
+  assert.deepEqual(createBoardingIndex(visible, 'sample').routes, [['CAL1', '주간조', '정상']]);
+  const removed = { center: 'CAL1', shift: '심야조', route: '심야' };
+  assert.equal(guide.readMapSelection(new URLSearchParams(removed), visible), null);
+  assert.equal(guide.resolveStopGuideFilters(visible.CAL1, '주간조', '빈노선').unavailable, true);
+  assert.equal(importRoutes(JSON.stringify([removed]), visible, []).skipped, 1);
+
+  const centers = { CAL1: { shifts: { 주간조: { 정상: [] } } } };
+  let indexAvailable = true;
+  context.mock.method(console, 'warn', () => {});
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/data/shuttle_index.json') return indexAvailable
+      ? Response.json({ version: 'sample', centers }) : new Response(null, { status: 404 });
+    if (url === '/data/centers/CAL1.json?v=sample') return Response.json(raw.CAL1);
+    assert.equal(url, '/data/shuttle_data.json');
+    return Response.json(raw);
+  });
+  assert.deepEqual((await loadInitialShuttleData()).data, centers);
+  assert.deepEqual(await loadShuttleCenter('CAL1', 'sample'), visible.CAL1);
+  indexAvailable = false;
+  assert.deepEqual((await loadInitialShuttleData()).data, visible);
+  raw.CAL1.shifts.심야조.심야.push(stop('복구한 정류장', '22:30'));
+  assert.deepEqual(guide.readMapSelection(new URLSearchParams(removed), publicShuttleData(raw)), removed);
 });

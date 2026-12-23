@@ -18,6 +18,7 @@
     "test:changelog-summary": "node --experimental-strip-types scripts/changelog-summary.test.mjs",
     "test:mobile-navigation": "node scripts/mobile-navigation.test.mjs",
     "test:data-summary": "node --experimental-strip-types scripts/data-summary.test.mjs",
+    "test:editor": "node --experimental-strip-types --test scripts/editor-deployment.test.mjs scripts/restore-history.test.mjs",
     "test:save-data": "node --experimental-strip-types --test scripts/save-data.test.mjs",
     "test:plain-content": "node scripts/plain-content.test.mjs",
     "test:route-label": "node scripts/route-label.test.mjs",

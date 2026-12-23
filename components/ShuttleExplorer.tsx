@@ -163,6 +163,19 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
             typeof center.shifts !== 'object' || Array.isArray(center.shifts)) {
           throw new Error('Invalid shuttle center data');
         }
+        // A cached index may still name a route removed by a newer center file.
+        // Never replace a passenger's requested route with the first bus.
+        if (centerLoading && requestedRoute && requestedShift !== null) {
+          const groups = requestedShift ? [center.shifts[requestedShift]] : Object.values(center.shifts);
+          if (!groups.some(routes => routes && Object.hasOwn(routes, requestedRoute))) {
+            scrollToSelection.current = false;
+            setUnavailableLink(true);
+            setSelectedFC('');
+            setSelectedShift(null);
+            setSelectedRoute('');
+            setBoardingPick(null);
+          }
+        }
         setData((current) => current ? { ...current, [centerToLoad]: center } : current);
         setLoadedCenters((current) => new Set([...current, centerToLoad]));
       })
@@ -174,7 +187,7 @@ export default function ShuttleExplorer({ reviewedAt, sourceStartedAt }: { revie
       });
 
     return () => controller.abort();
-  }, [centerToLoad, dataVersion, centerLoading]);
+  }, [centerToLoad, dataVersion, centerLoading, requestedRoute, requestedShift]);
 
   const fcList = useMemo(() => {
     if (!data) return [];

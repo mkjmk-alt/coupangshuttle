@@ -1,3 +1,5 @@
+import { publicCenterCard, publicShuttleData } from '../shared/publicRoutes.mjs';
+
 interface ShuttleIndexPayload<T> {
   version: string;
   centers: T;
@@ -43,7 +45,7 @@ export async function loadInitialShuttleData<T>(): Promise<InitialShuttleData<T>
     console.warn('Center index unavailable; using the full shuttle data file.', indexError);
     const fullData = await fetchJson<T>('/data/shuttle_data.json');
     return {
-      data: fullData,
+      data: publicShuttleData(fullData),
       version: '',
       usesCenterFiles: false,
     };
@@ -57,5 +59,5 @@ export function loadShuttleCenter<T>(
 ): Promise<T> {
   const safeCode = encodeURIComponent(fcCode);
   const versionQuery = version ? `?v=${encodeURIComponent(version)}` : '';
-  return fetchJson<T>(`/data/centers/${safeCode}.json${versionQuery}`, signal);
+  return fetchJson<T>(`/data/centers/${safeCode}.json${versionQuery}`, signal).then(publicCenterCard);
 }

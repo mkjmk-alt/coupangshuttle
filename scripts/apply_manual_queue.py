@@ -6,13 +6,14 @@ import uuid
 from pathlib import Path
 
 if __package__:
-    from .shuttle_merger import attach_time_changes, collect_route_changes, refresh_route
+    from .shuttle_merger import attach_time_changes, collect_route_changes, encoded, install_files, refresh_route
 else:
-    from shuttle_merger import attach_time_changes, collect_route_changes, refresh_route
+    from shuttle_merger import attach_time_changes, collect_route_changes, encoded, install_files, refresh_route
 
 
 MAX_CHANGE_LOG_ENTRIES = 100
 MAX_STOP_CHANGES = 500
+MAX_EDITOR_RECEIPTS = 100
 
 
 def load_json(path, fallback):
@@ -153,11 +154,25 @@ def apply_queue(root):
     if not isinstance(existing_entries, list):
         existing_entries = []
 
+    receipts = metadata.get("editorReceipts")
+    if not isinstance(receipts, list):
+        receipts = []
+    processed = {item["id"]: item["status"] for item in receipts
+                 if isinstance(item, dict) and isinstance(item.get("id"), str)
+                 and item.get("status") in ("applied", "unchanged", "conflict")}
+    new_receipts = []
     new_entries = []
     latest_timestamp = None
 
     conflicts = []
     for queue_file in queue_files:
+        request_id = queue_file.stem
+        # A repeated delivery must never reapply a request after a newer edit.
+        if request_id in processed:
+            if processed[request_id] == "conflict":
+                conflicts.append(queue_file)
+            continue
+
         payload = load_json(queue_file, {})
         changes = payload.get("changes")
         timestamp = payload.get("timestamp")
@@ -170,19 +185,35 @@ def apply_queue(root):
 
         # Compare the entire batch before applying any of its routes. An already
         # applied request is a safe retry, even if the earlier snapshot differs.
+        receipt = {"id": request_id, "timestamp": timestamp, "status": "unchanged"}
+        new_receipts.append(receipt)
         stale = False
+        seen = set()
         for patch in changes:
             if not isinstance(patch, dict):
                 raise ValueError(f"Invalid route patch: {queue_file.name}")
+            identity = (patch.get("fc"), patch.get("shift"), patch.get("route"))
+            if not all(isinstance(value, str) and value for value in identity):
+                raise ValueError(f"Invalid route identity: {queue_file.name}")
+            fc, shift, route = identity
+            # Legacy unversioned batches and imports from shuttle_manual.json
+            # predate editor snapshots. A current editor request must include one.
+            if "version" in payload and patch.get("source") != "manual":
+                if not isinstance(patch.get("previousStops"), list) or identity in seen:
+                    stale = True
+                    break
+                seen.add(identity)
             if "previousStops" not in patch:
                 continue
-            existing = route_stops(data, patch["fc"], patch["shift"], patch["route"])
+            # A deleted route is distinct from a route intentionally left empty.
+            existing = data.get(fc, {}).get("shifts", {}).get(shift, {}).get(route)
             pending = patch.get("stops")
             expected = refresh_route(pending) if isinstance(pending, list) else pending
-            if existing != patch["previousStops"] and existing != expected:
+            if existing is None or (existing != patch["previousStops"] and existing != expected):
                 stale = True
                 break
         if stale:
+            receipt["status"] = "conflict"
             conflicts.append(queue_file)
             continue
 
@@ -190,13 +221,7 @@ def apply_queue(root):
         stop_changes = []
         original_routes = {}
         for patch in changes:
-            if not isinstance(patch, dict):
-                raise ValueError(f"Invalid route patch: {queue_file.name}")
-            fc = patch.get("fc")
-            shift = patch.get("shift")
-            route = patch.get("route")
-            if not all(isinstance(value, str) and value for value in (fc, shift, route)):
-                raise ValueError(f"Invalid route identity: {queue_file.name}")
+            fc, shift, route = patch["fc"], patch["shift"], patch["route"]
 
             before_stops = route_stops(data, fc, shift, route)
             if patch.get("source") == "manual":
@@ -230,7 +255,9 @@ def apply_queue(root):
             set_route_stops(manual, fc, shift, route, after_stops)
 
         if route_changes:
+            receipt["status"] = "applied"
             entry = build_change_log_entry(timestamp, route_changes, stop_changes)
+            entry["requestId"] = request_id
             # Several patches can target one route. Only the final timetable is published.
             times, boarding = [], []
             for (fc, shift, route), original in original_routes.items():
@@ -243,6 +270,7 @@ def apply_queue(root):
             new_entries.append(entry)
             latest_timestamp = timestamp
 
+    files = {}
     if new_entries:
         previous_last_updated = metadata.get("lastUpdated")
         metadata["lastUpdated"] = latest_timestamp
@@ -255,10 +283,16 @@ def apply_queue(root):
             *reversed(new_entries),
             *existing_entries,
         ][:MAX_CHANGE_LOG_ENTRIES]
-        write_json(data_path, data, compact=True)
-        write_json(manual_path, manual)
-        write_json(meta_path, metadata)
-        write_json(changelog_path, change_log)
+        files[data_path] = encoded(data, compact=True)
+        files[manual_path] = encoded(manual)
+        files[changelog_path] = encoded(change_log)
+
+    # Publish a result even if every request conflicted or had no changes.
+    # Advance the data timestamps only when the actual routes changed.
+    if new_receipts:
+        metadata["editorReceipts"] = [*reversed(new_receipts), *receipts][:MAX_EDITOR_RECEIPTS]
+        files[meta_path] = encoded(metadata)
+        install_files(files)
 
     for queue_file in queue_files:
         if queue_file in conflicts:

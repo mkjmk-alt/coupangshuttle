@@ -1,3 +1,4 @@
+import { deploymentStatus, encodeBase64, validRequestId } from '@/utils/editorDeployment';
 import { editorBackend } from '@/utils/siteMigration';
 import { secretsMatch } from '@/utils/editorKey';
 import { routeChanges } from '@/utils/timetableChanges';
@@ -131,6 +132,7 @@ function parseRoutePatches(value: unknown): RoutePatch[] | null {
   }
 
   const patches: RoutePatch[] = [];
+  const seen = new Set<string>();
   for (const item of value) {
     if (!isObject(item)) return null;
 
@@ -169,22 +171,13 @@ function parseRoutePatches(value: unknown): RoutePatch[] | null {
       return null;
     }
 
+    const key = JSON.stringify([fc, shift, route]);
+    if (seen.has(key)) return null;
+    seen.add(key);
     patches.push({ fc, shift, route, previousStops, stops });
   }
 
   return patches;
-}
-
-function encodeBase64(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  const parts: string[] = [];
-  const chunkSize = 32_768;
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    parts.push(
-      String.fromCharCode(...bytes.subarray(index, index + chunkSize)),
-    );
-  }
-  return btoa(parts.join(''));
 }
 
 function jsonEquals(left: unknown, right: unknown): boolean {
@@ -545,7 +538,8 @@ async function getSha(path: string, token: string): Promise<string | undefined> 
 
 async function pushJson(path: string, data: JsonObject, message: string, token: string) {
   const sha = await getSha(path, token);
-  const compact = path === DATA_PATH || path === BASE_PATH || path === UPDATE_PATH;
+  const compact = path === DATA_PATH || path === BASE_PATH || path === UPDATE_PATH ||
+    path.startsWith(MANUAL_QUEUE_DIR + '/');
   const response = await fetch(
     `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`,
     {
@@ -673,7 +667,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const body: unknown = await request.json();
+    const raw = await request.text();
+    if (raw.length > 600_000 || new TextEncoder().encode(raw).length > 600_000) {
+      return NextResponse.json({ success: false, message: '저장 요청이 너무 큽니다. 노선을 나누어 저장해 주세요.' }, { status: 413 });
+    }
+    const body: unknown = JSON.parse(raw);
     if (!isObject(body) || typeof body.type !== 'string') {
       return NextResponse.json(
         { success: false, message: '잘못된 요청입니다.' },
@@ -683,6 +681,14 @@ export async function POST(request: Request) {
 
     if (body.type === 'verify') {
       return NextResponse.json({ success: true });
+    }
+
+    if (body.type === 'deployment' || body.type === 'retry') {
+      if (!validRequestId(body.id)) {
+        return NextResponse.json({ success: false, message: '잘못된 저장 요청 번호입니다.' }, { status: 400 });
+      }
+      const deployment = await deploymentStatus(body.id, body.type === 'retry', githubHeaders(githubToken));
+      return NextResponse.json({ success: true, deployment }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (body.type === 'manual') {
@@ -711,6 +717,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         queued: true,
+        requestId: queueId,
         message: `${patches.length}개 노선의 저장 요청을 접수했습니다. 자동 배포가 끝나면 지도에 반영됩니다.`,
       });
     }
@@ -772,7 +779,8 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : '알 수 없는 오류';
+    const message = error instanceof SyntaxError ? '요청 또는 응답 형식을 확인해 주세요.' :
+      error instanceof Error ? error.message : '알 수 없는 오류';
     console.error('[SaveAPI] Error:', error);
     return NextResponse.json(
       { success: false, message: `오류: ${message}` },

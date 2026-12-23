@@ -113,12 +113,119 @@ class ManualUpdateTest(unittest.TestCase):
             self.assertEqual(len(data_file.read_text(encoding='utf-8').splitlines()), 1)
             self.assertTrue((queue / "conflicts/1.json").exists())
             entry, = load_json(data_dir / "shuttle_changelog.json", {})["entries"]
+            self.assertEqual(entry["requestId"], "2")
+            receipts = load_json(data_dir / "shuttle_meta.json", {})["editorReceipts"]
+            self.assertEqual([(item["id"], item["status"]) for item in receipts],
+                             [("3", "unchanged"), ("2", "applied"), ("1", "conflict")])
+            self.assertEqual(entry["timestamp"], receipts[1]["timestamp"])
             self.assertEqual(entry["timeChanges"], [
                 dict(fc="FC", shift="day", route="r3", name="A", previous="07:00", current="07:45")
             ])
             self.assertEqual(entry["stopChanges"][0]["before"], original[0])
             self.assertEqual(entry["stopChanges"][0]["after"], updated[0])
             self.assertEqual(apply_queue(root), 0)
+
+    def test_noop_and_conflict_only_runs_publish_receipts_without_advancing_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "public/data"
+            queue = root / "manual_queue"
+            data_dir.mkdir(parents=True)
+            queue.mkdir()
+            metadata = {"lastUpdated": "2026-12-23 09:00", "lastManualChange": "2026-12-22 09:00"}
+            prior = [{"id": str(n), "timestamp": "2026-12-22 09:00", "status": "applied"}
+                     for n in range(100)]
+            write_json(data_dir / "shuttle_meta.json", dict(metadata, editorReceipts=prior))
+            current = [{"Order": 1, "Name": "현재"}]
+            data = {"FC": {"shifts": {"day": {"bus": current}}}}
+            write_json(data_dir / "shuttle_data.json", data)
+            change = dict(fc="FC", shift="day", route="bus", previousStops=[], stops=current)
+            for minute, request, target, outcome in [
+                (1, "a.b", [], "conflict"), (2, "c", current, "unchanged")
+            ]:
+                timestamp = f"2026-12-23 10:0{minute}"
+                write_json(queue / (request + ".json"), dict(
+                    version=1, timestamp=timestamp, changes=[dict(change, stops=target)]
+                ))
+                self.assertEqual(apply_queue(root), 0)
+                prior = [dict(id=request, status=outcome, timestamp=timestamp), *prior[:99]]
+                self.assertEqual(load_json(data_dir / "shuttle_meta.json", {}),
+                                 dict(metadata, editorReceipts=prior))
+                self.assertEqual(load_json(data_dir / "shuttle_data.json", {}), data)
+                self.assertFalse((data_dir / "shuttle_manual.json").exists())
+                self.assertFalse((data_dir / "shuttle_changelog.json").exists())
+
+    def test_editor_queue_requires_a_matching_route_and_snapshot_for_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "public/data"
+            queue = root / "manual_queue"
+            data_dir.mkdir(parents=True)
+            queue.mkdir()
+            write_json(data_dir / "shuttle_data.json", {"FC": {"shifts": {"day": {"empty": []}}}})
+            stops = [{"Order": 1, "Name": "복구"}]
+            change = dict(fc="FC", shift="day", route="empty", stops=stops)
+            for n, patch_data in enumerate([
+                change,
+                dict(change, route="gone", previousStops=[]),
+                dict(change, previousStops=[]),
+            ]):
+                write_json(queue / f"{n}.json", dict(version=1, changes=[patch_data]))
+            self.assertEqual(apply_queue(root), 1)
+            receipts = load_json(data_dir / "shuttle_meta.json", {})["editorReceipts"]
+            self.assertEqual([(r["id"], r["status"]) for r in receipts],
+                             [("2", "applied"), ("1", "conflict"), ("0", "conflict")])
+            self.assertEqual(load_json(data_dir / "shuttle_data.json", {})["FC"]["shifts"]["day"],
+                             {"empty": stops})
+
+    def test_request_redelivery_after_a_restore_cannot_apply_the_old_change_again(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "public/data"
+            queue = root / "manual_queue"
+            data_dir.mkdir(parents=True)
+            queue.mkdir()
+            original = [{"Order": 1, "Name": "복구 대상"}]
+            data = {"FC": {"shifts": {"day": {"r": original}}}}
+            write_json(data_dir / "shuttle_data.json", data)
+            deletion = dict(fc="FC", shift="day", route="r", previousStops=original, stops=[])
+            restore = dict(deletion, previousStops=[], stops=original)
+            write_json(queue / "01.json", dict(version=1, changes=[deletion]))
+            write_json(queue / "02.json", dict(version=1, changes=[restore]))
+            self.assertEqual(apply_queue(root), 2)
+            before = {file: file.read_bytes() for file in data_dir.iterdir()}
+            write_json(queue / "01.json", dict(version=1, changes=[deletion], retryAt="later"))
+            self.assertEqual(apply_queue(root), 0)
+            self.assertFalse((queue / "01.json").exists())
+            self.assertEqual(load_json(data_dir / "shuttle_data.json", {}), data)
+            self.assertEqual({file: file.read_bytes() for file in data_dir.iterdir()}, before)
+
+    def test_failed_receipt_write_rolls_back_route_and_retains_queued_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "public/data"
+            queue = root / "manual_queue"
+            data_dir.mkdir(parents=True)
+            queue.mkdir()
+            original = [{"Order": 1, "Name": "원래 정류장"}]
+            data_file = data_dir / "shuttle_data.json"
+            write_json(data_file, {"FC": {"shifts": {"day": {"r": original}}}})
+            before = data_file.read_bytes()
+            change = dict(fc="FC", shift="day", route="r", previousStops=original, stops=[])
+            write_json(queue / "1.json", dict(version=1, changes=[change]))
+            replace = shuttle_merger.os.replace
+
+            def fail_metadata(source, target):
+                if Path(target).name == "shuttle_meta.json":
+                    raise OSError("write failed")
+                replace(source, target)
+
+            with patch.object(shuttle_merger.os, "replace", fail_metadata):
+                with self.assertRaises(OSError):
+                    apply_queue(root)
+            self.assertTrue((queue / "1.json").exists())
+            self.assertEqual({file: file.read_bytes() for file in data_dir.iterdir()}, {data_file: before})
+            self.assertEqual(apply_queue(root), 1)
 
     def test_queue_time_changes_only_reflect_the_published_batch(self):
         with tempfile.TemporaryDirectory() as tmp:

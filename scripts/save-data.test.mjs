@@ -53,7 +53,9 @@ test('queued edits reject a new reversal and allow address-only repair of an unk
   const unknown = { ...first, Time: '' };
   const good = await change([unknown, second], [{ ...unknown, Address: '확인한 주소' }, second]);
   assert.equal(good.status, 200);
-  assert.equal((await good.json()).queued, true);
+  const accepted = await good.json();
+  assert.equal(accepted.queued, true);
+  assert.ok(Object.hasOwn(writes, accepted.requestId + '.json'));
   const queue = JSON.parse(Object.values(writes)[0]);
   assert.equal(queue.changes[0].stops[0].Time, '');
   assert.equal(queue.changes[0].stops[0].Address, '확인한 주소');
@@ -170,4 +172,26 @@ test('editor recomputes both adjacent distances with final coordinates and retai
   assert.equal(result[1].Remarks, repaired[1].Remarks);
   assert.ok(result[1]['Naver Map'].endsWith('37.01,127'));
   assert.doesNotMatch(result[2].Remarks, /속도/);
+});
+
+test('deployment status and retries require editor authentication and a well-formed receipt id', async t => {
+  const writes = fakeRepository(t);
+  for (const type of ['deployment','retry']) {
+    const anonymous = await POST(new Request('https://example.test/api/save-data', {
+      method: 'POST', body: JSON.stringify({type, id: 'invalid'}),
+    }));
+    assert.equal(anonymous.status, 401);
+    assert.equal((await admin({type, id: 'invalid'})).status, 400);
+    const id = '2026-12-23T12-27-01-000Z-7f8242df-7836-4526-a73d-4872ab727672';
+    assert.equal((await admin({type, id})).status, 500);
+  }
+  assert.deepEqual(writes, {});
+});
+
+test('invalid batches are rejected without issuing queue writes', async t => {
+  const writes = fakeRepository(t);
+  const patch = { fc: 'FC', shift: '주간조', route: '노선', previousStops: [first], stops: [] };
+  assert.equal((await admin({type: 'manual', changes: [patch, patch]})).status, 400);
+  assert.equal((await admin({type: 'manual', changes: [patch], note: '가'.repeat(210000)})).status, 413);
+  assert.deepEqual(writes, {});
 });

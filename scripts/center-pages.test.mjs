@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { passengerStops } from '../shared/passengerStops.mjs';
+import { publicShuttleData } from '../shared/publicRoutes.mjs';
 
 const root = process.cwd();
 
@@ -62,8 +63,14 @@ assert.match(routes, /getCenterRouteUrl\(code, selected.shift, activeRoute \?\? 
 if (process.argv.includes('--built')) {
   const { parseTime, getStopCoordinates } = await import('../utils/dataSummary.ts');
   const { resolveStopGuideFilters, getLocationWarning } = await import('../utils/stopGuideData.ts');
-  const centers = JSON.parse(read('public/data/shuttle_data.json'));
+  const centers = publicShuttleData(JSON.parse(read('public/data/shuttle_data.json')));
+  const index = JSON.parse(read('public/data/shuttle_index.json')).centers;
+  assert.deepEqual(Object.keys(index), Object.keys(centers));
   for (const [code, center] of Object.entries(centers)) {
+    const compactShifts = Object.fromEntries(Object.entries(center.shifts).map(([shift, routes]) =>
+      [shift, Object.fromEntries(Object.keys(routes).map(route => [route, []]))]));
+    assert.deepEqual(index[code].shifts, compactShifts, `${code} 공개 노선 목록 불일치`);
+    assert.deepEqual(JSON.parse(read(`public/data/centers/${code}.json`)).shifts, center.shifts);
     const html = read(`.next/server/app/centers/${code}.html`);
     const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] || '';
     assert.ok(main, `${code} 센터 본문 누락`);

@@ -8,6 +8,8 @@ import { findNewTimingIssue, getSpeedInfo, getStopCoordinates, getStopMapLinks, 
 import ShuttleIcon from '@/components/ShuttleIcon';
 import StopIssuePanel from './StopIssuePanel';
 import AdminNavigation from './AdminNavigation';
+import DeploymentPanel, { useDeployments } from './DeploymentPanel';
+import RestoreControls from './RestoreControls';
 import styles from './insights.module.css';
 import type { IssueRoute } from './stopIssues';
 import type { ShuttleData, Stop, StopTarget } from './types';
@@ -87,6 +89,7 @@ interface ChangeLogEntry {
 interface ApiResponse {
   success?: boolean;
   queued?: boolean;
+  requestId?: string;
   message?: string;
   metadata?: ShuttleMetadata;
   changeLogEntry?: ChangeLogEntry;
@@ -380,7 +383,13 @@ function StopSnapshot({
   );
 }
 
-function ChangeLogPanel({ entries }: { entries: ChangeLogEntry[] }) {
+function ChangeLogPanel({ entries, data, persistedData, saving, onRestore }: {
+  entries: ChangeLogEntry[];
+  data: ShuttleData;
+  persistedData: ShuttleData | null;
+  saving: boolean;
+  onRestore: (restored: RoutePatch[]) => void;
+}) {
   const stopChangeLabels: Record<StopChange['change'], string> = {
     added: '추가',
     removed: '삭제',
@@ -472,6 +481,8 @@ function ChangeLogPanel({ entries }: { entries: ChangeLogEntry[] }) {
                       <span className="ml-1 inline-block transition-transform group-open:rotate-180">⌄</span>
                     </summary>
                     <div className="mt-3 space-y-3 border-t border-slate-200 pt-3">
+                      <RestoreControls entry={entry} entries={entries} data={data} persistedData={persistedData}
+                        saving={saving} onRestore={onRestore} />
                       {entry.affectedCenters.length > 0 && (
                         <p className="text-xs font-semibold text-slate-500">
                           센터: {entry.affectedCenters.join(', ')}
@@ -577,6 +588,7 @@ function EditorContent() {
   const [focusTarget, setFocusTarget] = useState<StopTarget | null>(null);
   const [routeSearch, setRouteSearch] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [speedThreshold, setSpeedThreshold] = useState(100);
   const [distThreshold, setDistThreshold] = useState(500);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
@@ -601,14 +613,16 @@ function EditorContent() {
   const [skipActionPending, setSkipActionPending] = useState(false);
   const [localSkipMigrationDone, setLocalSkipMigrationDone] = useState(false);
   const router = useRouter();
+  const deployments = useDeployments(editorKey);
 
   useEffect(() => {
     if (authStatus !== 'authenticated') return;
+    const controller = new AbortController();
     const loadPublicStatus = async () => {
       try {
         const [metadataResponse, changeLogResponse] = await Promise.all([
-          fetch('/data/shuttle_meta.json', { cache: 'no-store' }),
-          fetch('/data/shuttle_changelog.json', { cache: 'no-store' }),
+          fetch('/data/shuttle_meta.json', { cache: 'no-store', signal: controller.signal }),
+          fetch('/data/shuttle_changelog.json', { cache: 'no-store', signal: controller.signal }),
         ]);
         if (metadataResponse.ok) {
           setMetadata(normalizeMetadata(await metadataResponse.json() as ShuttleMetadata));
@@ -618,12 +632,13 @@ function EditorContent() {
           setChangeLogEntries(Array.isArray(changeLog.entries) ? changeLog.entries : []);
         }
       } catch (error) {
-        console.error('Error loading shuttle status:', error);
+        if (!controller.signal.aborted) console.error('Error loading shuttle status:', error);
       }
     };
 
     void loadPublicStatus();
-  }, [authStatus]);
+    return () => controller.abort();
+  }, [authStatus, deployments.completed]);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' || !editorKey) return;
@@ -1150,6 +1165,9 @@ function EditorContent() {
   const handleRemoveStop = (index: number) => {
     if (!data || !selectedFC || !selectedShift || !selectedRoute) return;
 
+    if (currentStops.length === 1 && !confirm(
+      `${selectedFC} · ${selectedShift} · ${selectedRoute}의 마지막 정류장입니다. 삭제 후 저장하면 공개 지도와 검색에서 이 노선이 숨겨집니다. 삭제할까요?`,
+    )) return;
     const remaining = currentStops.filter((_, position) => position !== index);
     updateCurrentRoute(remaining.map((stop, idx) => ({ ...stop, Order: idx + 1 })));
     setHighlightedStopIndex(null);
@@ -1182,6 +1200,8 @@ function EditorContent() {
   };
 
   const handleLogout = () => {
+    deployments.clear();
+    setSaveFailed(false);
     setInitialReview(null);
     try {
       sessionStorage.removeItem('shuttle_editor_key');
@@ -1235,6 +1255,31 @@ function EditorContent() {
   }, [data, persistedData]);
 
   const unsaved = patches.length > 0;
+  const hiddenRoutes = patches.filter(patch => patch.previousStops.length > 0 && !patch.stops.length);
+
+  const stageRestore = (restored: RoutePatch[]) => {
+    if (saving || !data || !restored.length) return;
+    let next = data;
+    for (const { fc, shift, route, previousStops, stops } of restored) {
+      if (persistedData?.[fc]?.shifts[shift]?.[route] !== previousStops) {
+        setMessage({ type: 'error', text: '노선이 변경됐습니다. 최신 이력에서 다시 확인해 주세요.' });
+        return;
+      }
+      next = replaceRoute(next, fc, shift, route, stops);
+    }
+    const first = restored[0];
+    setData(next);
+    setSelectedFC(first.fc);
+    setSelectedShift(first.shift);
+    setSelectedRoute(first.route);
+    setRouteSearch('');
+    setHighlightedStopIndex(null);
+    setFocusTarget(null);
+    setSaveFailed(false);
+    setMessage({ type: 'success', text: '복구 내용을 편집기에 적용했습니다. 시각과 정류장을 확인한 뒤 변경 사항 저장을 눌러 주세요.' });
+    openSection('정류장 편집');
+  };
+
   useEffect(() => {
     if (!unsaved) return;
     const warnBeforeExit = (event: BeforeUnloadEvent) => {
@@ -1310,6 +1355,8 @@ function EditorContent() {
   };
 
   const handleSave = async () => {
+    if (saving) return;
+    setSaveFailed(false);
     setSaving(true);
     setMessage(null);
     let accepted = 0;
@@ -1335,10 +1382,17 @@ function EditorContent() {
       }
       const batches = splitPatchBatches(patches);
       let latestMetadata: ShuttleMetadata | undefined;
+      let tracked = 0;
       let queued = false;
       const newChangeLogEntries: ChangeLogEntry[] = [];
       for (const changes of batches) {
         const result = await postEditorRequest({ type: 'manual', changes });
+        if (result.requestId) {
+          const first = changes[0];
+          deployments.track(result.requestId, `${first.fc} · ${first.shift} · ${first.route}` +
+            (changes.length > 1 ? ` 외 ${changes.length - 1}개 노선` : ''));
+          tracked += changes.length;
+        }
         accepted += changes.length;
         setPersistedData(current => current && changes.reduce(
           (next, patch) => replaceRoute(next, patch.fc, patch.shift, patch.route, patch.stops), current,
@@ -1356,13 +1410,14 @@ function EditorContent() {
           [...newChangeLogEntries, ...current].slice(0, 100),
         );
       }
-      setMessage({
+      setMessage(tracked === accepted ? null : {
         type: 'success',
         text: queued
           ? `${accepted}개 노선의 저장 요청을 접수했습니다. 배포가 끝나면 지도에 반영됩니다.`
           : `${patches.length}개 노선 저장 완료! 지도에 곧 반영됩니다.`,
       });
     } catch (err: unknown) {
+      setSaveFailed(true);
       console.error('Save failed:', err);
       const errorMessage = err instanceof Error ? err.message : '네트워크 오류';
       const progress = accepted ? `${accepted}개 노선 접수 완료. 나머지 변경 사항을 다시 저장해 주세요. ` : '';
@@ -1536,10 +1591,23 @@ function EditorContent() {
         </div>
       )}
 
+      {hiddenRoutes.length > 0 && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-950" role="status">
+          저장하면 공개 목록에서 숨겨질 노선 {hiddenRoutes.length}개 · {hiddenRoutes.map(p => [p.fc, p.shift, p.route].join(' / ')).join(', ')}
+        </p>
+      )}
+
+      <DeploymentPanel queue={deployments} unsaved={unsaved || saving} />
+
       {message && (
-          <div className={`p-4 rounded-2xl border ${message.type === 'success' ? 'bg-emerald-50 border-emerald-100 text-emerald-800' : 'bg-red-50 border-red-100 text-red-800'} animate-in fade-in slide-in-from-top duration-500`}>
+          <div role={message.type === 'error' ? 'alert' : 'status'} className={`p-4 rounded-2xl border ${message.type === 'success' ? 'bg-emerald-50 border-emerald-100 text-emerald-800' : 'bg-red-50 border-red-100 text-red-800'} animate-in fade-in slide-in-from-top duration-500`}>
              <div className="font-bold text-sm text-center">
                 {message.type === 'success' ? '✅' : '❌'} {message.text}
+                {saveFailed && message.type === 'error' && unsaved && (
+                  <button type="button" className="ml-2 min-h-11 rounded-xl border px-4" onClick={handleSave} disabled={saving}>
+                    다시 저장
+                  </button>
+                )}
              </div>
           </div>
       )}
@@ -1557,7 +1625,8 @@ function EditorContent() {
       {section === '변경 이력' && (
         <>
           <UpdateStatusCards metadata={metadata} />
-          <ChangeLogPanel entries={changeLogEntries} />
+          <ChangeLogPanel entries={changeLogEntries} data={data} persistedData={persistedData}
+            saving={saving} onRestore={stageRestore} />
         </>
       )}
 
@@ -1950,6 +2019,11 @@ function EditorContent() {
                   </div>
 
                   <div className="space-y-4 pb-20">
+                      {!currentStops.length && (
+                        <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+                          정류장이 없는 노선은 공개 지도와 검색에서 숨겨집니다. 정류장을 추가하거나 변경 이력에서 복구해 주세요.
+                        </p>
+                      )}
                       {currentStops.map((stop, idx) => {
                           const mapLinks = getStopMapLinks(stop);
                           const prevStop = idx > 0 ? currentStops[idx - 1] : null;
@@ -2130,8 +2204,9 @@ function EditorContent() {
                                                     )}
                                                 </div>
                                                 <button 
+                                                    type="button" disabled={saving} aria-label={`${idx + 1}번 ${stop.Name} 정류장 삭제`}
                                                     onClick={(e) => { e.stopPropagation(); handleRemoveStop(idx); }}
-                                                    className="p-2 text-red-200 hover:text-red-500 transition-all"
+                                                    className="min-h-11 min-w-11 rounded-lg p-3 text-red-700 hover:bg-red-50"
                                                 >
                                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                                                 </button>
@@ -2145,7 +2220,7 @@ function EditorContent() {
                   </div>
               </section>
           )}
-          {selectedRoute && (
+          {selectedRoute && currentStops.length > 0 && (
             <div className={styles.mapPreview}>
               <MapPreview
                 stops={currentStops}
@@ -2242,6 +2317,7 @@ function EditorContent() {
                 <div className="space-y-2 text-sm leading-relaxed text-indigo-900">
                   <h4 className="font-black">정류장 오류만 수정할 때</h4>
                   <p><strong>오류 확인</strong> 탭에서 센터와 유형을 선택하고 <strong>빠른 수정</strong>을 여세요. 센터 공지와 대조한 값만 입력해 주세요. 지도를 보면서 편집하려면 <strong>노선에서 보기</strong>를 누르세요.</p>
+                  <p>마지막 정류장을 삭제해 저장하면 공개 지도와 검색에서 노선이 숨겨집니다. <strong>변경 이력 → 상세 변경 보기 → 복구 미리보기</strong>에서 복구할 수 있습니다. 복구를 적용한 뒤 시각을 검토하고 다시 저장하세요.</p>
                   <p><strong>정류장 편집</strong> 탭에서 물류센터, 근무조, 노선을 차례로 선택하면 지도를 확인하고 CSV 파일을 내려받을 수 있습니다.</p>
                   <p><strong>수정 적용</strong> 후에는 상단에서 <strong>변경 사항 저장</strong>을 눌러야 합니다. 저장 전에 새로고침하면 수정 내용이 사라집니다.</p>
                 </div>
@@ -2294,7 +2370,7 @@ function EditorContent() {
                   <div className="absolute -left-[25px] top-1 w-5 h-5 rounded-full bg-indigo-600 border-4 border-white shadow-sm flex items-center justify-center text-white text-[9px] font-black">4</div>
                   <h4 className="font-black text-slate-800 text-sm font-sans">4단계. 최종 배포 (Deploy)</h4>
                   <p className="text-xs text-slate-500 leading-relaxed pl-1 font-sans">
-                    수정한 노선이 있으면 상단의 <strong>변경 사항 저장</strong>을 누르고 저장 요청이 접수됐는지 확인하세요. 자동 배포가 끝나면 지도에 반영됩니다.
+                    수정한 노선이 있으면 상단의 <strong>변경 사항 저장</strong>을 누르고 상단의 배포 상태를 확인하세요. 같은 탭에서 자동으로 확인하며, 반영 완료가 표시된 뒤 최신 자료를 불러올 수 있습니다. 실패 시 재시도하고, 충돌한 경우 최신 자료를 확인하고 다시 수정하세요.
                   </p>
                 </div>
               </div>
