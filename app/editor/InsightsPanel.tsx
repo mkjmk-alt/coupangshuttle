@@ -10,6 +10,7 @@ import { LiveVisits, VisitTrends } from './VisitAnalytics';
 import RevenueAnalytics from './RevenueAnalytics';
 import RouteAnalytics from './RouteAnalytics';
 import { CampaignForm } from './AdSettings';
+import AdminNavigation from './AdminNavigation';
 import styles from './insights.module.css';
 
 const sections = ['이용 통계', '상품 추천', '지역 협찬', '알림 설문', '애드센스', '수익 기록'] as const;
@@ -121,54 +122,33 @@ export default function InsightsPanel({ editorKey, centers, onBack, analytics }:
   ) : null;
   const today = kstDay();
   const nextEnd = addDays(range.to, range.days);
+  const actions = (
+    <>
+      <button type="button" disabled={saving} onClick={() => {
+        if (!leave()) return;
+        setAnalyzing(!analyzing);
+        if (analyzing) setTab(page === '수익 분석' ? '수익 기록' : '이용 통계');
+      }}>
+        {analyzing ? '광고·수익 관리' : '방문 분석'}
+      </button>
+      <button type="button" onClick={() => reload()} disabled={saving}>새로고침</button>
+      <button type="button" disabled={saving} onClick={() => { if (leave()) onBack(); }}>
+        <ShuttleIcon name="map" /> 정류장 관리
+      </button>
+    </>
+  );
   return (
-    <main className={styles.panel}>
-      <header className={styles.header}>
-        <div>
-          <span>셔틀맵 관리자</span>
-          <h1>{analyzing ? '방문 분석' : '광고·수익 관리'}</h1>
-        </div>
-        <div className={styles.actions}>
-          <button type="button" disabled={saving} onClick={() => {
-            if (!leave()) return;
-            setAnalyzing(!analyzing);
-            if (analyzing) setTab(page === '수익 분석' ? '수익 기록' : '이용 통계');
-          }}>
-            {analyzing ? '광고·수익 관리' : '방문 분석'}
-          </button>
-          <button type="button" onClick={() => reload()} disabled={saving}>
-            새로고침
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (leave()) onBack();
-            }}
-            disabled={saving}
-          >
-            <ShuttleIcon name="map" /> 정류장 관리
-          </button>
-        </div>
-      </header>
-      {analyzing ? <nav className={styles.tabs + ' ' + styles.analysisTabs} aria-label="방문 분석">
-        {analysis.map(name => (
-          <button type="button" key={name} aria-pressed={page === name} onClick={() => setPage(name)}>{name}</button>
-        ))}
-      </nav> : <nav className={styles.tabs} aria-label="광고·수익 관리">
-        {sections.map((section) => (
-          <button
-            key={section}
-            type="button"
-            aria-pressed={tab === section}
-            disabled={saving}
-            onClick={() => {
-              if (section !== tab && leave()) setTab(section);
-            }}
-          >
-            {section}
-          </button>
-        ))}
-      </nav>}
+    <main className={styles.layout + ' ' + styles.panel}>
+      {analyzing ? (
+        <AdminNavigation title="방문 분석" sections={analysis} active={page} onChange={setPage}>
+          {actions}
+        </AdminNavigation>
+      ) : (
+        <AdminNavigation title="광고·수익 관리" sections={sections} active={tab} disabled={saving}
+          onChange={section => { if (section !== tab && leave()) setTab(section); }}>
+          {actions}
+        </AdminNavigation>
+      )}
       {analyzing && page === '방문 현황' && <LiveVisits editorKey={editorKey} revision={range} />}
       {!report ? (
         error ? (

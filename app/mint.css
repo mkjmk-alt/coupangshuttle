@@ -193,46 +193,12 @@
 }
 
 /* Authenticated workspace */
-.mint-editor { width: var(--wrap); }
-.editor-toolbar {
-  padding: 20px 24px;
-  background: linear-gradient(110deg, #ddf8ed, #ecfbf6);
-  border-radius: 22px;
-}
-.editor-heading { display: flex; align-items: center; gap: 12px; }
-.editor-heading .guide-art, .editor-login .guide-art { width: 74px; flex: none; }
-.editor-login .guide-art { width: 96px; margin: auto; }
-.editor-heading h1 { font-size: clamp(21px, 2.35vw, 28px); font-weight: 780; line-height: 1.35; }
-.editor-heading p, #editor-csv-help { color: #405f58; font-size: 13px; letter-spacing: -.02em; }
-.editor-heading p { display: flex; align-items: center; flex-wrap: wrap; margin-top: 4px; gap: 3px 10px; }
-.editor-heading p span { color: var(--primary-dark); font-weight: 700; }
-.editor-logout { margin-left: auto; flex: none; color: #973728; background: #fff8f6; border: 1px solid #efd8d3; font-size: 13px; }
-.editor-logout:hover { background: #ffece6; }
-.editor-menu { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
-.editor-toolbar button {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  border-radius: 12px;
-  padding: 9px 10px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: -.025em;
-  word-break: keep-all;
-}
-.editor-menu button { color: var(--ink); background: var(--card); border: 1px solid #cde3d9; font-size: 14px; }
-.editor-menu button:hover { color: var(--primary-dark); border-color: var(--mint); }
-.editor-menu .editor-analytics, .editor-menu .editor-save {
-  color: white; background: var(--primary-dark); border-color: var(--primary-dark);
-}
-.editor-menu :is(.editor-analytics,.editor-save):hover { color: white; background: #004d40; }
+.editor-login .guide-art { width: 96px; flex: none; margin: auto; }
 .mint-editor :is(button,select):disabled {
   opacity: 1;
   color: #465f60;
   -webkit-text-fill-color: currentColor;
-  background: #edf2f1;
+  background-color: #edf2f1;
   border-color: #cfddda;
   box-shadow: none;
 }
@@ -259,20 +225,8 @@
 .route-check-limits label { padding-inline: 10px; font-size: 13px; }
 .route-check-limits input { width: 4em; min-width: 0; font-size: 16px; text-align: center; border-bottom: 1px solid #a1c0bd; }
 .route-check-filters button:focus-visible, .route-check-limits input:focus-visible { outline-color: #a1e4cf; }
-@media (max-width: 999px) {
-  .editor-menu { grid-template-columns: repeat(3,minmax(0,1fr)); }
-}
 @media (max-width: 579px) {
-  .editor-toolbar { padding: 16px; }
-  .editor-menu, .route-check-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .editor-heading .guide-art { width: 56px; }
-  .editor-menu button { padding-inline: 4px; gap: 5px; }
-  .editor-menu .shuttle-icon { width: 17px; height: 17px; flex: none; }
-}
-@media (max-width: 385px) {
-  .editor-heading .guide-art { display: none; }
-  .editor-heading { gap: 6px; }
-  .editor-menu button { font-size: 13px; }
+  .route-check-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .mint-editor > section, .editor-login form { border-radius: 20px; }
 .mint-editor #issues-title { font-size: 21px; }

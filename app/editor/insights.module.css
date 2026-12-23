@@ -1,4 +1,4 @@
-.panel {
+.layout {
   width: var(--wrap);
   margin: 28px auto 52px;
   display: grid;
@@ -11,12 +11,12 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.panel button, .panel input:not([type=checkbox]), .panel select {
+.panel button, .panel input:not([type=checkbox]), .panel select, .routeEditor select {
   min-width: 0; max-width: 100%; padding: 9px 13px; color: var(--ink); background: var(--card);
   border-radius: 11px; border: 1px solid var(--line); font-size: 15px; min-height: 44px;
 }
 .panel button { color: var(--primary-dark); font-weight: 680; }
-.panel select {
+.panel select, .routeEditor select {
   appearance: none; padding-right: 34px;
   background: var(--card) url("data:image/svg+xml,%3Csvg width='16' height='16' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m3 5 5 5 5-5' fill='none' stroke='%23385452' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") right 11px center / 16px 16px no-repeat;
 }
@@ -41,7 +41,7 @@
 .actions { gap: 7px; justify-content: flex-start; }
 .period button[aria-label] { font-size: 20px; padding: 2px 12px; }
 .tabs { display: grid; grid-template-columns: repeat(6,1fr); border-bottom: 1px solid #d1e4db; }
-.tabs.analysisTabs { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.tabs.fourTabs { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .panel .scope { margin: 0; font-weight: 600; }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 12px 2px; color: var(--muted); background: transparent; font-size: 16px; }
 .tabs button[aria-pressed=true] { border-color: var(--primary); color: var(--primary-dark); }
@@ -117,7 +117,7 @@
   .save { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 @media(max-width:680px) {
-  .panel { gap: 12px; margin-top: 14px; }
+  .layout { gap: 12px; margin-top: 14px; }
   .header,.card,.kpi,.save { padding: 14px; border-radius: 15px; }
   .header { align-items: start; flex-direction: column; }
   .tabs { grid-template-columns: repeat(3,1fr); }
@@ -125,7 +125,7 @@
   .periodTable :is(th,td) { padding: 10px 3px; font-size: 13px; white-space: normal; }
   .periodTable thead th { font-size: 12px; }
   .tabs button { font-size: clamp(14px,3.65vw,15px); letter-spacing: -.05em; }
-  .analysisTabs button { font-size: clamp(12px,3.55vw,15px); padding-inline: 0; }
+  .fourTabs button { font-size: clamp(12px,3.55vw,15px); padding-inline: 0; }
   .header .actions button { font-size: 13px; padding: 7px 9px; }
   .kpis,.facts { gap: 9px; }
   .facts > div { padding: 12px; }
@@ -148,3 +148,39 @@
 .channels dd { font-weight:650; }
 .channels code { user-select:all; font-size:13px; color:#44615c; overflow-wrap:anywhere; }
 @media (max-width:900px) { .channels { grid-template-columns:minmax(0,1fr); } }
+
+/* Stop management shares the analytics navigation, with its own editing controls. */
+.header .actions .logout { color: #963b2b; }
+.routeEditor select, .routeEditor input { font-size: 16px; }
+.routeEditor input::placeholder { color: #627674; }
+.editorActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.editorActions span { margin-right: auto; font-size: 14px; font-weight: 600; color: #486562; }
+.editorActions strong { color: var(--primary-dark); }
+.routeEditor {
+  display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 16px;
+}
+.mapPreview {
+  grid-row: 2;
+  height: 400px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+@media (min-width: 1024px) {
+  .routeEditor:has(.mapPreview) { grid-template-columns: minmax(0,7fr) minmax(0,5fr); }
+  .mapPreview { grid-area: 1 / 2 / 3; position: sticky; top: 96px; height: calc(100vh - 120px); }
+}
+@media (max-width: 680px) {
+  .header:has(.logout) { position: relative; }
+  .header:has(.logout) > div:first-child { padding-right: 76px; }
+  .header .actions .logout { position: absolute; right: 14px; top: 20px; }
+  .editorActions button, .editorActions .primary { width: auto; padding: 8px 11px; font-size: 13px; }
+  .editorActions span { font-size: 13px; }
+  .editorActions + p { font-size: 13px; }
+}
+@media (max-width: 399px) {
+  .header .actions button { padding-inline: 7px; }
+  .editorActions:has(button + button) { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .editorActions:has(button + button) span { grid-column: 1 / -1; }
+}

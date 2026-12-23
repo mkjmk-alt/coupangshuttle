@@ -35,10 +35,20 @@ assert.match(contact, /도움말·정책/);
 
 const editor = read('app/editor/page.tsx');
 const mint = read('app/mint.css');
-// A positional selector previously painted the white analytics text on white.
+const adminNavigation = read('app/editor/AdminNavigation.tsx');
+const insights = read('app/editor/InsightsPanel.tsx');
+const controls = read('app/editor/insights.module.css');
+// All three workspaces use the same labelled navigation and selected tab styling.
+assert.match(editor, /<AdminNavigation title="정류장 관리"/);
+assert.match(insights, /<AdminNavigation title="방문 분석"/);
+assert.match(insights, /<AdminNavigation title="광고·수익 관리"/);
+assert.match(adminNavigation, /aria-pressed=\{active === section\}/);
+assert.match(controls, /\.tabs button\[aria-pressed=true\]/);
 assert.doesNotMatch(mint, /(?:\.mint-editor|\.editor-menu)[^{]*button:first-child/);
-assert.match(editor, /className="editor-analytics"[\s\S]*?setShowInsights\('analytics'\)[\s\S]*?방문 분석/);
-assert.match(mint, /\.editor-menu \.editor-analytics[^{]*\{[^}]*color: white;[^}]*background: var\(--primary-dark\)/);
+assert.match(editor, /setShowInsights\('analytics'\)[^<]*방문 분석/);
+assert.match(editor, /jumpToRouteError = [^{]+\{\s*setSection\('정류장 편집'\)/);
+assert.match(editor, /if \(review\) setSection\('오류 확인'\)/);
+assert.match(editor, /<StopIssuePanel\s+hidden=\{section !== '오류 확인'\}/);
 assert.match(editor, /disabled=\{!selectedRoute\}\s+aria-describedby=\{selectedRoute \? undefined : 'editor-csv-help'\}/);
 assert.match(editor, /aria-pressed=\{errorFilter === type\}/);
 

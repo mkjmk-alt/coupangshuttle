@@ -18,6 +18,7 @@ const primary = 'min-h-10 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold t
 const field = 'w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:outline-2 focus:outline-indigo-500';
 
 interface Props {
+  hidden: boolean;
   data: ShuttleData;
   persistedData: ShuttleData | null;
   initialReview: IssueRoute | null;
@@ -44,7 +45,7 @@ function issueDescription({ stop, previous, issues }: IssueRow) {
   }).join(' / ');
 }
 
-export default function StopIssuePanel({ data, persistedData, initialReview, saving, onApply, onOpenRoute }: Props) {
+export default function StopIssuePanel({ hidden, data, persistedData, initialReview, saving, onApply, onOpenRoute }: Props) {
   const [expanded, setExpanded] = useState(true);
   const [category, setCategory] = useState<StopIssue | 'all'>('all');
   const [review, setReview] = useState(initialReview);
@@ -97,7 +98,7 @@ export default function StopIssuePanel({ data, persistedData, initialReview, sav
   }
 
   return (
-    <section id="stop-issues" tabIndex={-1} aria-labelledby="issues-title"
+    <section hidden={hidden} id="stop-issues" tabIndex={-1} aria-labelledby="issues-title"
       className="scroll-mt-24 rounded-[2rem] border border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6">
       <div className="flex items-center justify-between gap-2">
         <h2 id="issues-title" className="text-lg font-extrabold tracking-tight">
