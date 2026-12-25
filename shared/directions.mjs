@@ -1,3 +1,5 @@
+import { getCenterHomepage } from './centerHomepage.mjs';
+
 // Construct links only after the passenger chooses a map. No tracking or location storage.
 const clean = value => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 
@@ -25,7 +27,7 @@ export function directionTarget(stop) {
   const query = [address, name].find(text => /[a-z가-힣]/i.test(text)
     && !/^(?:주소\s*)?(?:정보가 없습니다\.?|미등록|미확인|확인 필요|없음|null|undefined)$/i.test(text)) || '';
   const center = clean(stop.fcCode) || clean(stop['Center (EN)']);
-  const centerUrl = /^[a-z0-9_-]+$/i.test(center) ? 'https://coufc.coupang.com/' + center.toLowerCase() + '/shuttle' : '';
+  const centerUrl = /^[a-z0-9_-]+$/i.test(center) ? getCenterHomepage(center) + '/shuttle' : '';
   return { name, address, point, query, centerUrl };
 }
 

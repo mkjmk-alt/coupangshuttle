@@ -32,9 +32,7 @@ export function matchesCenterSearch(fields: readonly string[], query: string): b
     || fields.some((field) => normalizeCenterSearch(field).includes(normalized));
 }
 
-export function getCenterHomepage(code: string): string {
-  return `https://coufc.coupang.com/${encodeURIComponent(code.toLowerCase())}`;
-}
+export { getCenterHomepage } from '../shared/centerHomepage.mjs';
 
 export function getCenterRouteUrl(center: string, shift: string, route: string): string {
   return `/stops?${new URLSearchParams({ center, shift, route })}`;

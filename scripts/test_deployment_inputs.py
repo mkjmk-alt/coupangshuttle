@@ -206,6 +206,18 @@ class DeploymentInputTest(unittest.TestCase):
         self.assertFalse(shuttle_merger._return_time_issue('퇴근편도', '병점', close))
         self.assertFalse(shuttle_merger._return_time_issue('출근', '병점', raw))
 
+    def test_planned_return_minute_sequence_with_impossible_speed(self):
+        raw = [dict(Name='출발 센터' if i == 0 else f'정류장{i}', Time=f'12:5{i}',
+                    Latitude=37.5 + i * 0.02, Longitude=126.7) for i in range(4)]
+        shift = '주간숏_(퇴근편도)'
+        route = '부평_(운행 예정)'
+        self.assertTrue(shuttle_merger._return_time_issue(shift, route, raw))
+        self.assertFalse(shuttle_merger._return_time_issue(shift, '부평', raw))
+        self.assertFalse(shuttle_merger._return_time_issue('주간조', route, raw))
+        self.assertFalse(shuttle_merger._return_time_issue(shift, route, [dict(s, Latitude=37.5) for s in raw]))
+        raw[-1]['Time'] = '13:10'
+        self.assertFalse(shuttle_merger._return_time_issue(shift, route, raw))
+
     def test_return_midnight_and_route_only_markers_are_not_published_as_changes(self):
         actual = [dict(Order=i, Name='역' + str(i), Time=f'23:0{i}', Address='주소') for i in range(1, 5)]
         midnight = [dict(stop, Time='00:00') for stop in actual[:2]]

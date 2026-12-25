@@ -58,6 +58,7 @@ test('Missing, questionable or approximate stops only offer searches without sha
   assert.equal(directionTarget({ Name: stop.Name, Address: '주소 미등록' }).query, stop.Name);
   assert.equal(directionsUrl('kakao', { Name: '3', Address: '-' }), null);
   assert.equal(directionTarget({ Name: '1', 'Center (EN)': 'CAL1' }).centerUrl, 'https://coufc.coupang.com/cal1/shuttle');
+  assert.equal(directionTarget({ fcCode: 'YON3' }).centerUrl, 'https://coufc.coupang.com/yon5/shuttle');
   assert.equal(directionTarget({ fcCode: '../unknown' }).centerUrl, '');
 });
 

@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { passengerStops, returnTimeIssue, passengerStopName, passengerNote } from '../../shared/passengerStops.mjs';
+import { directionTarget } from '../../shared/directions.mjs';
+
+test('placeholder speed diagnostics retain map caution and source notes', () => {
+  const rows = [
+    '안내판 앞, 현실 불가능한 속도 (시속 200km/h 예상)',
+    '동일 시간대 위치 차이 (2.35km), 동문',
+    '참고 위치 · 건너편, 동일 시간대 위치 차이 (1km)',
+  ].map(Remarks => ({ Remarks, Time: '00:00', Latitude: 37.2, Longitude: 127.1 }));
+  const displayed = passengerStops('퇴근편도', rows);
+  for (const [index, word] of ['안내판 앞', '동문', '건너편'].entries()) {
+    const note = passengerNote(displayed[index]);
+    assert.ok(note.includes(word) && note.includes('원문 시각 00:00'));
+    assert.equal(note.match(/참고 위치/g).length, 1);
+    assert.doesNotMatch(note, /현실 불가능|동일 시간대/);
+    assert.equal(directionTarget(displayed[index]).point, null);
+  }
+  assert.match(rows[0].Remarks, /200km/);
+  assert.equal(passengerStops('주간조', rows), rows);
+});
 
 test('a return-only minute sequence retains original values in stop details', () => {
   const rows = ['00:00', '00:01', '00:02', '00:03'].map(Time => ({ Time, Info: '기존 안내' }));
@@ -38,6 +57,23 @@ test('return-only route names can mark a sequence even in a regular shift', () =
     assert.match(source[4].Remarks, /원문 시각 00:05/);
   }
   assert.equal(rows[0].Time, '00:01');
+});
+
+test('planned return-only minute rows do not become confirmed departures', () => {
+  const shift = '주간숏_(퇴근편도)';
+  const route = '부평_(운행예정)';
+  const rows = ['12:50', '12:51', '12:52', '12:53'].map((Time, i) => ({
+    Time, Name: i ? '하차 지점' : '도착:쿠팡 INC51,52 센터',
+    Latitude: 37.5 + i * 0.02, Longitude: 126.7, 'Route Name': route,
+  }));
+  const shown = passengerStops(shift, rows);
+  assert.ok(shown.every(s => s.timeNeedsCheck && !s.Time && !s.sourceDeparture));
+  assert.match(shown[0].Remarks, /원문 시각 12:50/);
+  assert.equal(rows[1].Time, '12:51');
+  assert.equal(returnTimeIssue(shift, rows, '부평'), null);
+  assert.equal(returnTimeIssue('출근조', rows, route), null);
+  assert.equal(returnTimeIssue(shift, rows.map((s, i) => ({ ...s, Latitude: 37.5 + i * 0.001 }))), null);
+  assert.equal(returnTimeIssue(shift, [...rows.slice(0, 3), { ...rows[3], Time: '13:10' }]), null);
 });
 
 test('two or more midnight-only return stops are unconfirmed without masking mixed timetables', () => {

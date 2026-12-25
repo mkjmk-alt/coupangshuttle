@@ -4,7 +4,9 @@ import { ClipboardEvent, FormEvent, useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
-import { findNewTimingIssue, getSpeedInfo, getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, withStopMapLinks } from '@/utils/dataSummary';
+import { getCenterHomepage } from '@/utils/centerDisplay';
+import { findNewTimingIssue, getSpeedInfo, getStopCoordinates, getStopMapLinks, parseTime, readCoordinatePair, reviewLeg, withStopMapLinks } from '@/utils/dataSummary';
+import { returnTimeIssue } from '@/shared/passengerStops.mjs';
 import ShuttleIcon from '@/components/ShuttleIcon';
 import StopIssuePanel from './StopIssuePanel';
 import AdminNavigation from './AdminNavigation';
@@ -109,6 +111,7 @@ interface RouteError {
   route: string;
   idx: number;
   stopName?: string;
+  previousStopName?: string;
   type: 'SPEED' | 'TIME' | 'DISTANCE';
   dist: number;
   speed: number;
@@ -168,26 +171,31 @@ function routeErrorToRecord(error: RouteError): SkippedErrorRecord {
   };
 }
 
-function collectRouteErrors(
+function collectRouteChecks(
   data: ShuttleData,
   speedThreshold: number,
   distThreshold: number,
-): RouteError[] {
+) {
   const errors: RouteError[] = [];
+  const unconfirmed: (StopTarget & { reason: string; count: number })[] = [];
 
   Object.entries(data).forEach(([fcCode, fcCard]) => {
     Object.entries(fcCard.shifts || {}).forEach(([shiftName, routes]) => {
       Object.entries(routes).forEach(([routeName, stops]) => {
+        const issue = returnTimeIssue(shiftName, stops, routeName);
+        if (issue) {
+          unconfirmed.push({
+            fc: fcCode, shift: shiftName, route: routeName, idx: 0, count: stops.length,
+            reason: issue === 'all-midnight' ? '00:00 반복' : '1분 간격',
+          });
+        }
         stops.forEach((stop, index) => {
           if (index === 0) return;
 
           const info = getSpeedInfo(stops[index - 1], stop);
           if (!info) return;
-          const isSpeed = info.speed > speedThreshold && info.speed <= 900;
-          const isTime = info.timeDiff < 0 || info.speed > 900;
-          const isShortDistance = info.dist > 0 && info.dist <= (distThreshold / 1000);
-
-          if (!isSpeed && !isTime && !isShortDistance) return;
+          const type = reviewLeg(info, speedThreshold, distThreshold, !!issue);
+          if (!type) return;
 
           errors.push({
             fc: fcCode,
@@ -196,7 +204,8 @@ function collectRouteErrors(
             route: routeName,
             idx: index,
             stopName: stop.Name,
-            type: isTime ? 'TIME' : isShortDistance ? 'DISTANCE' : 'SPEED',
+            previousStopName: stops[index - 1].Name,
+            type,
             ...info,
           });
         });
@@ -204,7 +213,7 @@ function collectRouteErrors(
     });
   });
 
-  return errors;
+  return { errors, unconfirmed };
 }
 
 async function verifyEditorKey(editorKey: string): Promise<boolean> {
@@ -591,6 +600,8 @@ function EditorContent() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [speedThreshold, setSpeedThreshold] = useState(100);
   const [distThreshold, setDistThreshold] = useState(500);
+  const [distanceSearch, setDistanceSearch] = useState('');
+  const [shortOnly, setShortOnly] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
   const [section, setSection] = useState<EditorSection>('오류 확인');
   const [showInsights, setShowInsights] = useState<'analytics' | 'ads' | null>(null);
@@ -777,8 +788,9 @@ function EditorContent() {
     return data[selectedFC]?.shifts?.[selectedShift]?.[selectedRoute] || [];
   }, [data, selectedFC, selectedShift, selectedRoute]);
 
-  const allRouteErrors = useMemo(
-    () => data ? collectRouteErrors(data, speedThreshold, distThreshold) : [],
+  const currentReturnIssue = returnTimeIssue(selectedShift, currentStops, selectedRoute);
+  const { errors: allRouteErrors, unconfirmed } = useMemo(
+    () => collectRouteChecks(data ?? {}, speedThreshold, distThreshold),
     [data, speedThreshold, distThreshold],
   );
 
@@ -787,10 +799,17 @@ function EditorContent() {
     [allRouteErrors, skippedErrorKeys],
   );
 
-  const visibleRouteErrors = useMemo(
-    () => activeRouteErrors.filter(error => errorFilter === 'ALL' || error.type === errorFilter),
-    [activeRouteErrors, errorFilter],
-  );
+  const visibleRouteErrors = useMemo(() => {
+    if (errorFilter === 'ALL') return activeRouteErrors;
+    const matches = activeRouteErrors.filter(item => item.type === errorFilter);
+    if (errorFilter !== 'DISTANCE') return matches;
+    const query = distanceSearch.trim().toLowerCase();
+    return matches.filter(item =>
+      (!shortOnly || item.dist <= 0.1) &&
+      (!query || [item.fc, item.fcName, item.shift, item.route, item.previousStopName, item.stopName]
+        .some(text => text?.toLowerCase().includes(query))),
+    ).sort((a, b) => a.dist - b.dist);
+  }, [activeRouteErrors, errorFilter, distanceSearch, shortOnly]);
 
   const currentSkippedErrorCount = allRouteErrors.length - activeRouteErrors.length;
 
@@ -1004,8 +1023,9 @@ function EditorContent() {
     if (!editorKey || skipActionPending) return;
 
     const record = { ...routeErrorToRecord(error), skippedAt: new Date().toISOString() };
-    const remainingErrors = activeRouteErrors.filter(item => routeErrorKey(item) !== record.key);
-    const currentIndex = activeRouteErrors.findIndex(item => routeErrorKey(item) === record.key);
+    const currentIndex = visibleRouteErrors.findIndex(item => routeErrorKey(item) === record.key);
+    const remainingErrors = currentIndex < 0 ? [] :
+      visibleRouteErrors.filter(item => routeErrorKey(item) !== record.key);
     const nextError = remainingErrors.length > 0
       ? remainingErrors[Math.min(Math.max(currentIndex, 0), remainingErrors.length - 1)]
       : null;
@@ -1637,6 +1657,32 @@ function EditorContent() {
               <div className="relative z-10 space-y-6">
                   <div className="space-y-3">
                       <h3 className="text-lg font-bold text-white">노선 운행 정보 점검</h3>
+                      {unconfirmed.length > 0 && (
+                        <details className="rounded-2xl bg-white p-4 text-slate-800">
+                          <summary className="cursor-pointer font-bold">
+                            퇴근 시각 미확인 · {unconfirmed.length}개 노선
+                          </summary>
+                          <p className="mt-2 text-sm leading-relaxed">
+                            전 구간에 자정이 반복되거나 1분 간격으로 기재된 노선입니다.
+                            속도와 시각 경고는 이 목록으로 묶고 정류장 간 거리는 계속 점검합니다.
+                            노선을 눌러 원문을 확인하세요.
+                          </p>
+                          <ul className="mt-3 max-h-80 divide-y divide-slate-200 overflow-y-auto">
+                            {unconfirmed.map(item => (
+                              <li key={JSON.stringify([item.fc, item.shift, item.route])} className="flex items-center gap-2">
+                                <button type="button" className="min-w-0 flex-1 py-3 text-left text-sm"
+                                  onClick={() => jumpToRouteError(item)}>
+                                  <strong className="block break-words">{item.fc} · {item.route}</strong>
+                                  <span className="text-slate-600">{item.shift} · {item.reason} · {item.count}곳</span>
+                                </button>
+                                <a className="shrink-0 py-3 text-sm font-bold text-emerald-800 underline"
+                                  href={getCenterHomepage(item.fc) + '/shuttle'} target="_blank" rel="noopener noreferrer"
+                                  aria-label={item.fc + ' 공식 시간표 새 창에서 열기'}>공식 표</a>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                       <div role="group" aria-label="노선 점검 필터" className="route-check-filters">
                         {routeChecks.map(({ type, label }) => (
                           <button key={type} type="button" aria-pressed={errorFilter === type}
@@ -1653,7 +1699,7 @@ function EditorContent() {
                               km/h
                             </label>
                             <label>거리
-                              <input type="number" value={distThreshold} onChange={e => setDistThreshold(Number(e.target.value))} />
+                              <input type="number" min="0" value={distThreshold} onChange={e => setDistThreshold(Number(e.target.value))} />
                               m
                             </label>
                           </div>
@@ -1683,6 +1729,22 @@ function EditorContent() {
                       </div>
                   </div>
                   
+                  {errorFilter === 'DISTANCE' && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <input type="search" value={distanceSearch} onChange={e => setDistanceSearch(e.target.value)}
+                          className="min-h-11 w-full min-w-0 rounded-xl bg-white px-3 text-base text-slate-900 sm:max-w-sm"
+                          placeholder="센터·노선·앞뒤 정류장 검색" aria-label="거리 점검 검색" />
+                        <label className="flex min-h-11 items-center gap-2 text-sm font-bold text-white">
+                          <input type="checkbox" checked={shortOnly} onChange={e => setShortOnly(e.target.checked)} />
+                          100m 이하만 보기
+                        </label>
+                      </div>
+                      <p className="text-sm text-slate-200">
+                        직선거리가 짧은 순입니다. 같은 좌표도 포함합니다. 두 정류장의 승차 사진과 방향을 확인하세요.
+                      </p>
+                    </div>
+                  )}
                   {/* Global Error List Horizontal Scroll */}
                   <div className="flex gap-4 overflow-x-auto pb-4 custom-scrollbar">
                       {visibleRouteErrors.length === 0 ? (
@@ -1717,9 +1779,14 @@ function EditorContent() {
 
                                   <div className="flex items-center justify-between pt-2 border-t border-white/5">
                                       <div className="flex flex-col min-w-0">
-                                          <span className={`text-[9px] font-black uppercase tracking-widest truncate ${err.type === 'TIME' ? 'text-amber-200' : err.type === 'DISTANCE' ? 'text-purple-100' : 'text-red-200'}`}>#{err.idx+1} {err.stopName}</span>
+                                          {err.type === 'DISTANCE' && (
+                                            <span className="mb-1 break-words text-xs font-semibold text-slate-200">
+                                              #{err.idx} {err.previousStopName} →
+                                            </span>
+                                          )}
+                                          <span className={`text-xs font-bold break-words ${err.type === 'TIME' ? 'text-amber-200' : err.type === 'DISTANCE' ? 'text-purple-100' : 'text-red-200'}`}>#{err.idx+1} {err.stopName}</span>
                                           <span className="text-[11px] font-black text-white">
-                                              {err.timeDiff < 0 ? `시각 역순 · ${-err.timeDiff}분 빠름` : err.type === 'TIME' ? '구간 시각 확인' : err.type === 'DISTANCE' ? `${(err.dist * 1000).toFixed(0)}m` : `${err.speed.toFixed(1)}km/h`}
+                                              {err.timeDiff < 0 ? `시각 역순 · ${-err.timeDiff}분 빠름` : err.type === 'TIME' ? '구간 시각 확인' : err.type === 'DISTANCE' ? (err.dist === 0 ? '0m · 동일 좌표' : `${(err.dist * 1000).toFixed(0)}m`) : `${err.speed.toFixed(1)}km/h`}
                                           </span>
                                       </div>
                                       <div className="p-2 bg-white/5 rounded-xl text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white transition-all">
@@ -1921,7 +1988,7 @@ function EditorContent() {
                         <label htmlFor="editor-center" className="text-sm font-bold text-indigo-700">물류센터</label>
                         {selectedFC && (
                             <a 
-                                href={`https://coufc.coupang.com/${selectedFC.toLowerCase()}/shuttle`}
+                                href={getCenterHomepage(selectedFC) + '/shuttle'}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 min-h-11 text-sm font-bold text-indigo-700 hover:underline"
@@ -2018,7 +2085,12 @@ function EditorContent() {
                       </div>
                   </div>
 
-                  <div className="space-y-4 pb-20">
+                      <div className="space-y-4 pb-20">
+                        {currentReturnIssue && (
+                          <p className="rounded-xl bg-amber-50 p-4 text-sm font-bold text-amber-950">
+                            퇴근 시각 미확인 · 입력란은 원문 시각입니다. 실제 운행 시각은 센터 공지를 확인하세요.
+                          </p>
+                        )}
                       {!currentStops.length && (
                         <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
                           정류장이 없는 노선은 공개 지도와 검색에서 숨겨집니다. 정류장을 추가하거나 변경 이력에서 복구해 주세요.
@@ -2028,10 +2100,8 @@ function EditorContent() {
                           const mapLinks = getStopMapLinks(stop);
                           const prevStop = idx > 0 ? currentStops[idx - 1] : null;
                           const speedStatus = prevStop ? getSpeedInfo(prevStop, stop) : null;
-                          const isSpeedError = Boolean(speedStatus && speedStatus.speed > speedThreshold && speedStatus.speed <= 900);
-                          const isTimeError = Boolean(speedStatus && (speedStatus.timeDiff < 0 || speedStatus.speed > 900));
-                          const isDistanceError = Boolean(speedStatus && speedStatus.dist > 0 && speedStatus.dist <= (distThreshold / 1000));
-                          const currentRouteError: RouteError | null = speedStatus && (isSpeedError || isTimeError || isDistanceError)
+                          const issueType = speedStatus && reviewLeg(speedStatus, speedThreshold, distThreshold, !!currentReturnIssue);
+                          const currentRouteError: RouteError | null = speedStatus && issueType
                             ? {
                                 fc: selectedFC,
                                 fcName: data?.[selectedFC]?.center?.name || selectedFC,
@@ -2039,7 +2109,7 @@ function EditorContent() {
                                 route: selectedRoute,
                                 idx,
                                 stopName: stop.Name,
-                                type: isTimeError ? 'TIME' : isDistanceError ? 'DISTANCE' : 'SPEED',
+                                type: issueType,
                                 ...speedStatus,
                               }
                             : null;
@@ -2054,13 +2124,19 @@ function EditorContent() {
                                 {speedStatus && speedStatus.timeDiff < 0 && (
                                   <p className="font-bold text-red-700">시각 역순 · {prevStop?.Time} → {stop.Time} · 두 정류장의 시각을 확인해 주세요.</p>
                                 )}
-                                {speedStatus && speedStatus.timeDiff >= 0 && (
+                                {speedStatus && currentReturnIssue && speedStatus.timeDiff >= 0 && (
+                                  <p className="text-center text-sm font-bold text-slate-700">
+                                    퇴근 시각 미확인 · {(speedStatus.dist * 1000).toFixed(0)}m
+                                    {issueType === 'DISTANCE' && ' · 근접 정류장 확인'}
+                                  </p>
+                                )}
+                                {speedStatus && !currentReturnIssue && speedStatus.timeDiff >= 0 && (
                                     <div className="flex items-center justify-center gap-6 py-2 px-10">
                                         <div className="flex-1 h-px bg-slate-100"></div>
-                                        <div className={`flex items-center gap-4 text-[10px] font-black uppercase tracking-widest ${speedStatus.speed > speedThreshold ? 'text-red-500 animate-pulse' : speedStatus.dist > 0 && speedStatus.dist <= (distThreshold / 1000) ? 'text-purple-500' : 'text-slate-300'}`}>
-                                            <div className={`flex items-center gap-1.5 ${speedStatus.dist > 0 && speedStatus.dist <= (distThreshold / 1000) ? 'px-2 py-0.5 bg-purple-50 border border-purple-200 rounded-full' : ''}`}>
+                                        <div className={`flex items-center gap-4 text-[10px] font-black uppercase tracking-widest ${speedStatus.speed > speedThreshold ? 'text-red-500 animate-pulse' : issueType === 'DISTANCE' ? 'text-purple-500' : 'text-slate-300'}`}>
+                                            <div className={`flex items-center gap-1.5 ${issueType === 'DISTANCE' ? 'px-2 py-0.5 bg-purple-50 border border-purple-200 rounded-full' : ''}`}>
                                                 <span>📏</span>
-                                                <span>{(speedStatus.dist * 1000).toFixed(0)}m{speedStatus.dist > 0 && speedStatus.dist <= (distThreshold / 1000) ? ' ⚠️ 근접' : ` (${speedStatus.dist.toFixed(2)}km)`}</span>
+                                                <span>{(speedStatus.dist * 1000).toFixed(0)}m{issueType === 'DISTANCE' ? (speedStatus.dist === 0 ? ' 동일 좌표' : ' 근접') : ` (${speedStatus.dist.toFixed(2)}km)`}</span>
                                             </div>
                                             <div className="flex items-center gap-1.5">
                                                 <span>⏱️</span>

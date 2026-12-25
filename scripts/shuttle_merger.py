@@ -195,7 +195,12 @@ def _return_time_issue(shift, route, stops):
         return True
     if '센터' not in str(stops[0].get('Name') or ''):
         return False
-    return any(segment_km(coordinates(a), coordinates(b)) >= 20 for a, b in zip(stops, stops[1:]))
+    planned = any(re.search(r'운행\s*예정', str(label)) for label in (shift, name))
+    for a, b in zip(stops, stops[1:]):
+        km = segment_km(coordinates(a), coordinates(b))
+        if km >= 20 or (planned and km * 60 > 100):
+            return True
+    return False
 
 
 def _clean(value):

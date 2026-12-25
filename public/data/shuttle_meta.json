@@ -2,7 +2,19 @@
   "sourceRunId": "20261219_1630",
   "sourceStartedAt": "2026-12-19 16:30",
   "sourceSha256": "488df925f8760a285658afa83be14a3a6697fe494391d81df490068cb122bb66",
-  "lastUpdated": "2026-12-23 23:01",
+  "lastUpdated": "2026-12-25 19:20",
   "lastAutoDeploy": "2026-12-19 17:21",
-  "lastManualChange": "2026-12-23 23:01"
+  "lastManualChange": "2026-12-25 19:20",
+  "editorReceipts": [
+    {
+      "id": "2026-12-25T10-20-58-001Z-12de0c91-4fb1-48ed-8f4a-058e0b70ee44",
+      "timestamp": "2026-12-25 19:20",
+      "status": "applied"
+    },
+    {
+      "id": "2026-12-25T10-20-58-000Z-40309345-ee9a-48a1-a49e-ce8327e5b7fe",
+      "timestamp": "2026-12-25 19:20",
+      "status": "applied"
+    }
+  ]
 }

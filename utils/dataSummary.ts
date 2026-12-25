@@ -181,6 +181,22 @@ export function getSpeedInfo(previous: ReviewStop, stop: ReviewStop) {
   return { timeDiff, dist, speed: timeDiff === 0 ? 999 : (dist / timeDiff) * 60 };
 }
 
+// A sequence of placeholders can still have two stops too close together.
+// Keep the editor's list and the per-stop skip keys on the same classification.
+export function reviewLeg(
+  info: NonNullable<ReturnType<typeof getSpeedInfo>>,
+  speedLimit: number,
+  distanceMeters: number,
+  unconfirmedReturn: boolean,
+): 'TIME' | 'DISTANCE' | 'SPEED' | null {
+  if (info.timeDiff < 0 || (!unconfirmedReturn && info.speed > 900)) return 'TIME';
+  // Valid, identical pins deserve inspection too. Missing coordinates return
+  // null from getSpeedInfo. A zero distance threshold disables this check.
+  if (distanceMeters > 0 && info.dist <= distanceMeters / 1000) return 'DISTANCE';
+  if (!unconfirmedReturn && info.speed > speedLimit) return 'SPEED';
+  return null;
+}
+
 export function getStopIssues(stop: ReviewStop, previous?: ReviewStop): StopIssue[] {
   const issues: StopIssue[] = [];
   const time = parseTime(stop.Time);

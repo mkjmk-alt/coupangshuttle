@@ -43,13 +43,18 @@ export function returnTimeIssue(shift, stops, route = '') {
   if (stops.length < 4) return null;
   if (!stops.every((stop, index) => minutes(stop) === (start + index) % 1440)) return null;
   if (start <= 1 && start + stops.length <= 60) return 'minute-sequence';
-  // Keep real short trips. Only an entire one-minute series from a center with
-  // at least one 20 km straight-line jump is suspect outside the midnight pattern.
+  // On planned routes even a shorter one-minute leg can imply over 100 km/h.
+  // Do not treat the first time on those routes as a confirmed departure.
   if (!String(stops[0].Name || '').includes('센터')) return null;
+  const planned = /운행\s*예정/.test(shift) || /운행\s*예정/.test(String(name));
   let previous = point(stops[0]);
   for (let index = 1; index < stops.length; index++) {
     const current = point(stops[index]);
-    if (previous && current && distanceKm(previous, current) >= 20) return 'distant-sequence';
+    if (previous && current) {
+      const km = distanceKm(previous, current);
+      if (planned && km * 60 > 100) return 'minute-sequence';
+      if (km >= 20) return 'distant-sequence';
+    }
     previous = current;
   }
   return null;
@@ -68,7 +73,13 @@ export function passengerStops(shift, stops, route = '') {
   if (!issue) return stops;
   const reason = issue === 'all-midnight' ? '모든 정류장에 같은 시각 표기' : '1분 간격 표기';
   return stops.map((stop, index) => {
-    const note = stop.Remarks || stop.Info || '';
+    // These diagnostics were derived from placeholder times. Retain the map
+    // caution and any independent boarding instructions in the passenger copy.
+    const source = stop.Remarks || stop.Info || '';
+    const boarding = source.replace(/(?:^|, )(?:현실 불가능한 속도 \(시속 \d+km\/h 예상\)|동일 시간대 위치 차이 \([\d.]+km\))(?=, |$)/g, '').replace(/^, /, '');
+    const note = source !== boarding && !boarding.includes('참고 위치')
+      ? [boarding, '참고 위치 · 하차 지점은 센터 공지를 확인해 주세요.'].filter(Boolean).join(' ')
+      : boarding;
     const departure = issue === 'distant-sequence' && index === 0;
     const original = departure ? `센터 출발 원문 ${stop.Time}` : `원문 시각 ${stop.Time} (${reason})`;
     const reminder = note.includes('시각') && note.includes('센터 공지')
